@@ -1,0 +1,8 @@
+# Lista permitida: solo entra lo que la imagen necesita (nunca .env*, estado local ni documentos).
+*
+!package.json
+!package-lock.json
+!next.config.ts
+!tsconfig.json
+!src/
+!fixtures/
