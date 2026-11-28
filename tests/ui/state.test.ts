@@ -24,10 +24,10 @@ describe("reducer de búsqueda", () => {
     expect(s.packet).toBeNull();
     expect(s.activeKey).toBeNull();
   });
-  it("un 404 al preparar descarta la hoja, la coincidencia y su evidencia", () => {
+  it("un 404 al preparar descarta la hoja, la coincidencia y su evidencia, pero conserva opened", () => {
     const loaded = reducer(initialState, { type: "prepare_ok", packet: maria });
     const open = reducer(loaded, { type: "open", key: "titular" });
     const error = { code: "NOT_FOUND" as const, message: "Expediente inexistente" };
-    expect(reducer(open, { type: "prepare_fail", error })).toEqual({ ...initialState, error });
+    expect(reducer(open, { type: "prepare_fail", error })).toEqual({ ...initialState, opened: true, error });
   });
 });

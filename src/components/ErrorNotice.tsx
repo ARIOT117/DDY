@@ -1,3 +1,5 @@
+"use client";
+import { useEffect, useRef } from "react";
 import type { DisplayError } from "./state";
 
 export function errorText(e: DisplayError): string {
@@ -6,9 +8,19 @@ export function errorText(e: DisplayError): string {
   return e.message;
 }
 
-export function ErrorNotice({ error, onReload, busy }: { error: DisplayError; onReload?: () => void; busy?: boolean }) {
+type Props = { error: DisplayError; onReload?: () => void; busy?: boolean; focusOnMount?: boolean };
+
+export function ErrorNotice({ error, onReload, busy, focusOnMount }: Props) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!focusOnMount || !el) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
+    el.focus({ preventScroll: true });
+  }, [focusOnMount]);
   return (
-    <div className="error" role="alert">
+    <div className="error" role="alert" tabIndex={-1} ref={ref}>
       <p>{errorText(error)}</p>
       {error.code === "STALE_REVISION" && onReload ? (
         <button type="button" className="secundario" onClick={onReload} disabled={busy}>

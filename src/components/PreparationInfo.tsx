@@ -4,10 +4,9 @@ export function PreparationInfo({ packet }: { packet: CasePacket }) {
   const { siExecution: si, ocrExecution: ocr } = packet;
   return (
     <section className="preparacion" aria-label="Preparación del expediente">
-      <p className="modos"><strong>SI</strong> <code>{si.mode}</code> · <strong>OCR</strong> <code>{ocr.mode}</code></p>
-      <p className="fino">{si.note}</p>
       <details>
-      <summary>Consultar fuentes y ejecución</summary>
+      <summary>Fuentes y ejecución técnica</summary>
+      <p className="fino">{si.note}</p>
       <ul className="fuentes">
         {packet.sources.map((s) => (
           <li key={s.id}>
