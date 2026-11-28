@@ -91,8 +91,8 @@ async function parseOk<S extends ZodTypeAny>(res: Response, schema: S): Promise<
   return parsed.data;
 }
 
-function postJson(url: string, body: Record<string, unknown>): Promise<Response> {
-  return send(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+function postJson(url: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> {
+  return send(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
 }
 
 const mockError = () => new ApiClientError("INTERNAL", 0, "No disponible en modo mock.");
@@ -113,6 +113,7 @@ export async function searchCases(name: string, folio: string, opts: { signal?: 
 export async function prepareCase(
   caseId: string,
   input: { personName: string; folio: string; force?: boolean },
+  opts: { signal?: AbortSignal } = {},
 ): Promise<CasePacket> {
   if (process.env.NODE_ENV !== "production" && process.env.NEXT_PUBLIC_USE_MOCK === "true") {
     const m = await import("@/mocks/mockCasePacket");
@@ -120,7 +121,7 @@ export async function prepareCase(
   }
   const body: Record<string, unknown> = { personName: input.personName, folio: input.folio };
   if (typeof input.force === "boolean") body.force = input.force;
-  return parseOk(await postJson(API_ROUTES.prepare(caseId), body), CasePacketSchema);
+  return parseOk(await postJson(API_ROUTES.prepare(caseId), body, opts.signal), CasePacketSchema);
 }
 
 export async function reviewField(caseId: string, input: ReviewBody): Promise<CasePacket> {

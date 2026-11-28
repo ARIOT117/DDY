@@ -1,18 +1,7 @@
 "use client";
-import { useCallback, useEffect, useReducer, useRef, useSyncExternalStore } from "react";
-import type { CaseSummary, CasePacket, ReviewBody } from "@/types/contracts";
-import {
-  ApiClientError,
-  USE_MOCK,
-  approveCase,
-  downloadBlob,
-  exportCase,
-  isAbortError,
-  messageFor,
-  prepareCase,
-  reviewField,
-  searchCases,
-} from "@/lib/apiClient";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { CaseSummary } from "@/types/contracts";
+import { USE_MOCK } from "@/lib/apiClient";
 import { Header } from "@/components/Header";
 import { SearchPanel } from "@/components/SearchPanel";
 import { HojaViva } from "@/components/HojaViva";
@@ -21,10 +10,9 @@ import { ApprovalBar } from "@/components/ApprovalBar";
 import { ExportButton } from "@/components/ExportButton";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { ReprocessDialog } from "@/components/ReprocessDialog";
-import { initialState, reducer, type DisplayError } from "@/components/state";
-import { useState } from "react";
+import { MOBILE_QUERY, isLiso, useExpediente } from "@/components/useExpediente";
+import { adjacentFieldKey, caseUrl, homeUrl } from "@/components/logic";
 
-const MOBILE_QUERY = "(max-width: 800px)";
 function useIsMobile(): boolean {
   return useSyncExternalStore(
     (cb) => {
@@ -37,181 +25,179 @@ function useIsMobile(): boolean {
   );
 }
 
-function toError(e: unknown): ApiClientError {
-  if (e instanceof ApiClientError) return e;
-  return new ApiClientError("INTERNAL", 0, messageFor(e));
-}
-const display = (e: ApiClientError): DisplayError => ({ code: e.code, message: e.message });
+const prefersReduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export default function Home() {
-  const [state, dispatch] = useReducer(reducer, initialState);
   const [confirmReprocess, setConfirmReprocess] = useState<CaseSummary | null>(null);
+  const [liso, setLiso] = useState(false);
   const isMobile = useIsMobile();
+  const scrollRef = useRef<number | null>(null);
+  const returnFocus = useRef<{ key: string; y: number | null } | null>(null);
+  // Si el último «open» fue automático, Rayos X no roba el foco.
+  const quietRef = useRef(false);
+  const hadPacket = useRef(false);
 
-  const searchTok = useRef(0);
-  const prepTok = useRef(0);
-  const preparingRef = useRef(false);
-  const abortRef = useRef<AbortController | null>(null);
-  const stateRef = useRef(state);
-  useEffect(() => {
-    stateRef.current = state;
-  }, [state]);
+  const { state, dispatch, stateRef, query, setQuery, flashKey, staleSeq, onSearch, prepare, cancelPrepare, reload, onReview, onApprove, onExport } = useExpediente({
+    onOpen: (key, o) => openField(key, o),
+    onReloadOpen: (key) => {
+      returnFocus.current = { key, y: scrollRef.current };
+      scrollRef.current = null;
+    },
+    onStale: () => {
+      // El aviso (con foco) vive en la hoja: el foco no vuelve al campo.
+      scrollRef.current = null;
+      returnFocus.current = null;
+    },
+  });
 
   const { packet, activeKey } = state;
   const activeField = packet?.fields.find((f) => f.fieldKey === activeKey) ?? null;
   const overlayOpen = isMobile && activeField !== null;
+  const portada = packet === null && !state.opened;
+  const home = homeUrl(liso);
 
-  // Búsqueda
-  const onSearch = useCallback(async (name: string, folio: string) => {
-    abortRef.current?.abort();
-    const ctrl = new AbortController();
-    abortRef.current = ctrl;
-    const tok = ++searchTok.current;
-    ++prepTok.current;
-    preparingRef.current = false;
-    dispatch({ type: "search_start" });
-    try {
-      const res = await searchCases(name, folio, { signal: ctrl.signal });
-      if (tok !== searchTok.current) return;
-      dispatch({ type: "search_ok", cases: res.cases });
-    } catch (e) {
-      if (tok !== searchTok.current || isAbortError(e)) return;
-      const err = toError(e);
-      if (err.code === "NOT_FOUND" || err.code === "IDENTITY_MISMATCH") dispatch({ type: "search_ok", cases: [] });
-      else dispatch({ type: "search_fail", error: display(err) });
-    }
-  }, []);
+  useEffect(() => setLiso(isLiso()), []);
 
-  // Preparación
-  const runPrepare = useCallback(async (caseId: string, personName: string, folio: string, force: boolean) => {
-    if (preparingRef.current) return;
-    preparingRef.current = true;
-    const tok = ++prepTok.current;
-    dispatch({ type: "prepare_start" });
-    try {
-      const p = await prepareCase(caseId, force ? { personName, folio, force: true } : { personName, folio });
-      if (tok !== prepTok.current) return;
-      dispatch({ type: "prepare_ok", packet: p });
-    } catch (e) {
-      if (tok !== prepTok.current) return;
-      dispatch({ type: "prepare_fail", error: display(toError(e)) });
-    } finally {
-      if (tok === prepTok.current) preparingRef.current = false;
-    }
-  }, []);
+  // Rayos X: abrir/cerrar con retorno de foco y de posición
+  const openField = useCallback((key: string, o?: { keepScroll?: boolean; quiet?: boolean }) => {
+    if (stateRef.current.activeKey === null) scrollRef.current = o?.keepScroll ? null : window.scrollY;
+    quietRef.current = o?.quiet === true;
+    dispatch({ type: "open", key });
+  }, [dispatch, stateRef]);
 
-  const onPrepare = (c: CaseSummary) => runPrepare(c.caseId, c.personName, c.folio, false);
-  const onReload = useCallback(() => {
-    const p = stateRef.current.packet;
-    if (p) void runPrepare(p.caseId, p.personName, p.folio, false);
-  }, [runPrepare]);
-
-  // Rayos X: abrir/cerrar con retorno de foco
   const closeField = useCallback(() => {
     const key = stateRef.current.activeKey;
+    if (!key) return;
+    returnFocus.current = { key, y: scrollRef.current };
+    scrollRef.current = null;
     dispatch({ type: "close" });
-    if (key) setTimeout(() => document.getElementById(`campo-${key}`)?.focus(), 0);
+  }, [dispatch, stateRef]);
+
+  // El foco vuelve al campo cuando el panel ya se cerró (y el resto dejó de estar inert).
+  useEffect(() => {
+    if (activeKey !== null) return;
+    const r = returnFocus.current;
+    if (!r) return;
+    returnFocus.current = null;
+    document.getElementById(`campo-${r.key}`)?.focus({ preventScroll: true });
+    if (r.y !== null) {
+      const y = r.y;
+      requestAnimationFrame(() => window.scrollTo({ top: y, behavior: "instant" }));
+    }
+  }, [activeKey]);
+
+  const goTo = useCallback((key: string) => {
+    const el = document.getElementById(`campo-${key}`);
+    const instant = prefersReduced() || window.matchMedia(MOBILE_QUERY).matches;
+    el?.scrollIntoView({ behavior: instant ? "auto" : "smooth", block: "nearest" });
+    openField(key, { keepScroll: true });
+  }, [openField]);
+
+  const goApprove = useCallback(() => {
+    const el = document.getElementById("aprobacion");
+    el?.scrollIntoView({ behavior: prefersReduced() ? "auto" : "smooth", block: "center" });
+    document.getElementById("aprob-revisor")?.focus({ preventScroll: true });
   }, []);
 
+  // La URL refleja el expediente preparado y el campo abierto; si la hoja se descarta, vuelve a la portada.
+  const shown = packet !== null;
+  const url = packet ? caseUrl(packet.personName, packet.folio, activeKey, liso) : home;
   useEffect(() => {
-    if (!activeKey) return;
+    if (shown || hadPacket.current) window.history.replaceState(null, "", url);
+    hadPacket.current = shown;
+  }, [url, shown]);
+
+  // Teclado: Esc cierra Rayos X; «]» y «[» pasan al campo siguiente / anterior.
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !document.querySelector("dialog[open]")) closeField();
+      // AltGr llega como ctrl+alt a la vez: solo se descarta meta o exactamente uno de los dos.
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey !== e.altKey) return;
+      if (document.querySelector("dialog[open]")) return;
+      if (e.key === "Escape") {
+        if (stateRef.current.activeKey) closeField();
+        return;
+      }
+      if (e.key !== "]" && e.key !== "[") return;
+      const t = e.target instanceof HTMLElement ? e.target : null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      const p = stateRef.current.packet;
+      if (!p) return;
+      const next = adjacentFieldKey(p.fields.map((f) => f.fieldKey), stateRef.current.activeKey, e.key === "]" ? 1 : -1);
+      if (next) {
+        e.preventDefault();
+        goTo(next);
+      }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [activeKey, closeField]);
-
-  // Mutaciones: devuelven el error (o null) para que el componente lo muestre junto al control.
-  const guard = (err: ApiClientError): ApiClientError => {
-    if (err.code === "NOT_FOUND") dispatch({ type: "prepare_fail", error: display(err) });
-    if (err.code === "STALE_REVISION") {
-      closeField();
-      dispatch({ type: "error", error: display(err) });
-    }
-    return err;
-  };
-
-  const onReview = async (body: ReviewBody): Promise<ApiClientError | null> => {
-    const cur = stateRef.current.packet;
-    if (!cur) return null;
-    const tok = prepTok.current;
-    try {
-      const p = await reviewField(cur.caseId, body);
-      if (tok !== prepTok.current) return null;
-      const f = p.fields.find((x) => x.fieldKey === body.fieldKey);
-      dispatch({ type: "packet", packet: p, notice: `Guardado: ${f?.selectedValue ?? "—"} · ${body.reviewer} · ${body.reason}` });
-      return null;
-    } catch (e) {
-      if (tok !== prepTok.current) return null;
-      return guard(toError(e));
-    }
-  };
-
-  const onApprove = async (reviewer: string): Promise<ApiClientError | null> => {
-    const cur = stateRef.current.packet;
-    if (!cur) return null;
-    const tok = prepTok.current;
-    try {
-      const p: CasePacket = await approveCase(cur.caseId, { revisionId: cur.revisionId, reviewer });
-      if (tok !== prepTok.current) return null;
-      dispatch({ type: "packet", packet: p, notice: `Aprobada por ${reviewer}.` });
-      return null;
-    } catch (e) {
-      if (tok !== prepTok.current) return null;
-      return guard(toError(e));
-    }
-  };
-
-  const onExport = async (): Promise<ApiClientError | null> => {
-    const cur = stateRef.current.packet;
-    if (!cur || cur.status !== "approved") return null;
-    const tok = prepTok.current;
-    try {
-      const { blob, filename } = await exportCase(cur.caseId, cur.revisionId);
-      if (tok === prepTok.current) downloadBlob(blob, filename);
-      return null;
-    } catch (e) {
-      if (tok !== prepTok.current) return null;
-      return guard(toError(e));
-    }
-  };
+  }, [closeField, goTo, stateRef]);
 
   const preparedCaseId = packet?.caseId ?? null;
+  const stale = packet !== null && state.error?.code === "STALE_REVISION" ? state.error : null;
+  const reprocessCurrent = () => {
+    if (!packet) return;
+    const c = state.matches.find((m) => m.caseId === packet.caseId);
+    setConfirmReprocess(c ?? { caseId: packet.caseId, personName: packet.personName, folio: packet.folio, templateName: packet.templateName });
+  };
 
   return (
     <>
-      <div inert={overlayOpen}>
-        <Header mock={USE_MOCK} />
+      <div className="cabecera-env" inert={overlayOpen}>
+        <Header mock={USE_MOCK} compact={!portada} homeHref={home} />
       </div>
-      <main className="principal">
+      <main className={portada ? "principal portada-main" : "principal"}>
         <div inert={overlayOpen}>
           <SearchPanel
+            name={query.name}
+            folio={query.folio}
+            onName={(name) => setQuery((q) => ({ ...q, name }))}
+            onFolio={(folio) => setQuery((q) => ({ ...q, folio }))}
             searching={state.search === "loading"}
             searched={state.search === "done"}
             matches={state.matches}
             preparing={state.preparing}
             preparedCaseId={preparedCaseId}
-            onSearch={onSearch}
-            onPrepare={onPrepare}
+            portada={portada}
+            onCancelPrepare={cancelPrepare}
+            onSearch={(n, f) => void onSearch(n, f)}
+            onPrepare={(c) => void prepare(c, { autoOpen: true })}
             onReprocess={(c) => setConfirmReprocess(c)}
-          />
-          {state.error ? <ErrorNotice error={state.error} onReload={packet ? onReload : undefined} busy={state.preparing} /> : null}
+          >
+            {state.error && !stale ? <ErrorNotice error={state.error} /> : null}
+          </SearchPanel>
         </div>
         <div role="status" className="anuncio">{state.notice ?? ""}</div>
         {packet ? (
-          <div className="rejilla">
+          <div className={state.preparing ? "rejilla ocupada" : "rejilla"} aria-busy={state.preparing} inert={state.preparing}>
             <div className="col-hoja" inert={overlayOpen}>
               <HojaViva
                 packet={packet}
                 activeKey={activeKey}
-                onSelect={(key) => dispatch({ type: "open", key })}
+                flashKey={flashKey}
+                onSelect={(key) => openField(key)}
+                onGoTo={goTo}
+                onGoApprove={goApprove}
+                descarga={<ExportButton packet={packet} onExport={onExport} />}
+                aviso={
+                  stale ? (
+                    <ErrorNotice key={staleSeq} error={stale} onReload={reload} busy={state.preparing} focusOnMount />
+                  ) : state.aviso ? (
+                    <div className="error" role="status"><p>{state.aviso}</p></div>
+                  ) : null
+                }
               >
                 <ApprovalBar key={packet.revisionId} packet={packet} onApprove={onApprove} />
-                <ExportButton packet={packet} onExport={onExport} />
               </HojaViva>
             </div>
-            <RayosX packet={packet} field={activeField} onClose={closeField} onReview={onReview} />
+            <RayosX
+              packet={packet}
+              field={activeField}
+              overlay={isMobile}
+              quiet={quietRef.current}
+              onClose={closeField}
+              onReview={onReview}
+              onReprocess={reprocessCurrent}
+            />
           </div>
         ) : null}
       </main>
@@ -221,7 +207,7 @@ export default function Home() {
         onConfirm={() => {
           const c = confirmReprocess;
           setConfirmReprocess(null);
-          if (c) void runPrepare(c.caseId, c.personName, c.folio, true);
+          if (c) void prepare(c, { force: true, autoOpen: true });
         }}
       />
     </>

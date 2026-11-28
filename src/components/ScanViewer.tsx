@@ -3,9 +3,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { BBox } from "@/types/contracts";
 import { scaleBBox } from "./logic";
 
-export function ScanViewer({ src, bbox, onClose }: { src: string; bbox?: BBox; onClose: () => void }) {
+export function ScanViewer({ src, bbox, quote, locator, onClose }: { src: string; bbox?: BBox; quote?: string; locator?: string; onClose: () => void }) {
   const dlg = useRef<HTMLDialogElement>(null);
   const img = useRef<HTMLImageElement>(null);
+  const marco = useRef<HTMLDivElement>(null);
+  const centrado = useRef(false);
   const [dims, setDims] = useState<{ nw: number; nh: number; rw: number; rh: number } | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -31,7 +33,15 @@ export function ScanViewer({ src, bbox, onClose }: { src: string; bbox?: BBox; o
     };
   }, [measure, failed]);
 
-  const box = bbox && dims ? scaleBBox(bbox, dims.nw, dims.nh, dims.rw, dims.rh) : null;
+  // El recuadro rodea la línea con 5 px de margen: no la tapa.
+  const box = bbox && dims ? scaleBBox(bbox, dims.nw, dims.nh, dims.rw, dims.rh, 5) : null;
+
+  // En móvil la imagen va al 200 %: se centra el recuadro al abrir.
+  useEffect(() => {
+    if (!box || centrado.current) return;
+    centrado.current = true;
+    if (window.matchMedia("(max-width: 800px)").matches) marco.current?.scrollIntoView({ block: "center", inline: "center" });
+  }, [box]);
 
   return (
     <dialog ref={dlg} className="visor" aria-labelledby="visor-titulo" onClose={onClose}>
@@ -43,11 +53,19 @@ export function ScanViewer({ src, bbox, onClose }: { src: string; bbox?: BBox; o
         <p role="alert">No se pudo cargar la imagen de la escritura.</p>
       ) : (
         <div className="visor-lienzo">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img ref={img} src={src} alt="Escritura ficticia escaneada; el recuadro marca la línea citada" onLoad={measure} onError={() => setFailed(true)} />
-          {box ? <div className="visor-recuadro" style={{ left: box.left, top: box.top, width: box.width, height: box.height }} /> : null}
+          <div className="visor-hoja">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img ref={img} src={src} alt="Escritura ficticia escaneada; el recuadro marca la línea citada" onLoad={measure} onError={() => setFailed(true)} />
+            {box ? <div ref={marco} className="visor-recuadro" style={{ left: box.left, top: box.top, width: box.width, height: box.height }} /> : null}
+          </div>
         </div>
       )}
+      {quote || locator ? (
+        <div className="visor-cita">
+          {quote ? <blockquote>{quote}</blockquote> : null}
+          {locator ? <p className="localizador mono">{locator}</p> : null}
+        </div>
+      ) : null}
       <p className="fino">
         <a href={src} target="_blank" rel="noopener noreferrer">Abrir la imagen en una pestaña nueva ↗</a>
       </p>

@@ -1,22 +1,15 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type { Candidate, CasePacket, FieldLedger, ReviewBody } from "@/types/contracts";
-import type { ApiClientError } from "@/lib/apiClient";
 import { scanUrl } from "@/lib/apiClient";
-import { fieldSummary, rejectedCandidates, selectableCandidates, sourceFormat, sourceName, splitNumber, statusInfo, unitFromLabel } from "./logic";
+import { STATUS, canReviewField, formatResolutionTime, rejectedCandidates, selectableCandidates, sourceFormat, sourceName, splitNumber, unitFromLabel, type MutationResult } from "./logic";
 import { ReviewDialog } from "./ReviewDialog";
 import { ScanViewer } from "./ScanViewer";
+import { Valor } from "./Valor";
 
 function Cifra({ value, numeric, fallbackUnit }: { value: string; numeric: boolean; fallbackUnit: string }) {
   const parts = numeric ? splitNumber(value) : null;
-  if (parts) {
-    return (
-      <div className="valor">
-        {parts.num}
-        {parts.unit || fallbackUnit ? <em> {parts.unit || fallbackUnit}</em> : null}
-      </div>
-    );
-  }
+  if (parts) return <div className="valor"><Valor parts={[{ num: parts.num, unit: parts.unit || fallbackUnit }]} /></div>;
   return <div className="valor texto">{value}</div>;
 }
 
@@ -29,19 +22,26 @@ function Evidencia({ c, packet, field, onScan }: { c: Candidate; packet: CasePac
     ev.lineId ? `línea ${ev.lineId}` : null,
     ev.ocrConfidence !== undefined ? `OCR ${ev.ocrConfidence}` : null,
   ].filter(Boolean);
+  const hora = field.resolution ? formatResolutionTime(field.resolution.at) : "";
   return (
     <article>
-      <div className="meta meta-fuente">
-        <span className="meta-nombre" title={sourceName(packet, ev.sourceId)}>{sourceName(packet, ev.sourceId).toUpperCase()}</span>
-        <span> · {format}</span>
+      <div className="fuente-meta">
+        <span className="fuente-nombre" title={sourceName(packet, ev.sourceId)}>{sourceName(packet, ev.sourceId)}</span>
+        {format ? <span className="chip-formato">{format}</span> : null}
+        {field.resolution?.selectedCandidateId === c.id ? (
+          <span className="elegido">✓ Elegido · {field.resolution.reviewer}{hora ? ` · ${hora}` : ""}</span>
+        ) : null}
       </div>
       <Cifra value={c.value} numeric={field.kind === "number"} fallbackUnit={unitFromLabel(field.label)} />
       {isScan ? <blockquote>{ev.quote}</blockquote> : <code>{ev.quote}</code>}
-      <p className="localizador mono"><span className="loc-code">{ev.locator}</span>{extra.length ? ` · ${extra.join(" · ")}` : ""}</p>
-      <div>
+      <details className="ubicacion">
+        <summary>Ubicación exacta</summary>
+        <p className="localizador mono"><span className="loc-code">{ev.locator}</span>{extra.length ? ` · ${extra.join(" · ")}` : ""}</p>
         {ev.verificationNote ? <p className="nota">{ev.verificationNote}</p> : null}
+      </details>
+      <div>
         {isScan ? (
-          <button type="button" className="enlace" onClick={() => onScan(c)}>Ver escritura ↗</button>
+          <button type="button" className="enlace" onClick={() => onScan(c)}>Ver escritura →</button>
         ) : null}
       </div>
     </article>
@@ -51,49 +51,65 @@ function Evidencia({ c, packet, field, onScan }: { c: Candidate; packet: CasePac
 type Props = {
   packet: CasePacket;
   field: FieldLedger | null;
+  /** true en móvil: el panel es un overlay a pantalla completa (diálogo modal). */
+  overlay: boolean;
+  /** true si se abrió solo (sin acción del usuario): no se mueve el foco. */
+  quiet: boolean;
   onClose: () => void;
-  onReview: (body: ReviewBody) => Promise<ApiClientError | null>;
+  onReview: (body: ReviewBody) => Promise<MutationResult>;
+  onReprocess?: () => void;
 };
 
-export function RayosX({ packet, field, onClose, onReview }: Props) {
+export function RayosX({ packet, field, overlay, quiet, onClose, onReview, onReprocess }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const panel = useRef<HTMLElement>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [scan, setScan] = useState<Candidate | null>(null);
   const key = field?.fieldKey ?? null;
 
   useEffect(() => {
-    if (key) heading.current?.focus({ preventScroll: true });
+    if (key) {
+      if (panel.current) panel.current.scrollTop = 0;
+      if (!quiet) heading.current?.focus({ preventScroll: true });
+    }
     setReviewOpen(false);
     setScan(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
   if (!field) {
     return (
       <aside id="panel-rayosx" className="rayosx vacio" aria-label="Rayos X">
-        <div className="meta">EVIDENCIA DEL CAMPO</div>
         <h2>Rayos X</h2>
-        <p className="fino">Elige un campo de la hoja para ver de dónde sale su valor.</p>
+        <p className="fino">Elige un campo de la hoja para ver la cita exacta y la fuente de la que sale su valor. Con <kbd>]</kbd> y <kbd>[</kbd> pasas de un campo a otro.</p>
       </aside>
     );
   }
 
   const options = selectableCandidates(field);
   const rejected = rejectedCandidates(field);
-  const info = statusInfo(field.status);
-  const canReview = options.length >= 1 && (options.length >= 2 || field.status !== "supported");
+  const info = STATUS[field.status];
+  const canReview = canReviewField(field, options);
   const cols = Math.min(Math.max(options.length, 1), 2);
 
   return (
-    <aside id="panel-rayosx" className="rayosx abierto" aria-label={`Rayos X: ${field.label}`}>
+    <aside
+      id="panel-rayosx"
+      ref={panel}
+      className="rayosx abierto"
+      role={overlay ? "dialog" : undefined}
+      aria-modal={overlay ? true : undefined}
+      aria-labelledby="rx-titulo"
+    >
       <div className="rayosx-top">
         <span className="meta">EVIDENCIA DEL CAMPO</span>
         <button type="button" className="cerrar" onClick={onClose}>Cerrar ×</button>
       </div>
-      <h2 ref={heading} tabIndex={-1}>Rayos X</h2>
+      <h2 id="rx-titulo" ref={heading} tabIndex={-1}>Rayos X<span className="sr-only">: {field.label}</span></h2>
       <p className="campo-nombre">
         {field.label} · <span className={`chip tono-${info.tone}`}><span aria-hidden="true">{info.symbol}</span> {info.label}</span>
       </p>
-      <p className="resumen-campo">{fieldSummary(field.status)}</p>
+      <p className="resumen-campo">{info.summary}</p>
 
       {options.length > 0 ? (
         <div className="cols" style={{ ["--n" as string]: cols }}>
@@ -102,7 +118,10 @@ export function RayosX({ packet, field, onClose, onReview }: Props) {
       ) : null}
 
       {options.length === 0 && (field.blocking || field.status === "unverified") ? (
-        <p className="sin-opciones">Ningún candidato está verificado; no hay valor que elegir. Corrige la fuente y reprocesa.</p>
+        <div className="sin-opciones">
+          <p>Ningún candidato está verificado; no hay valor que elegir. Corrige la fuente y reprocesa.</p>
+          {onReprocess ? <button type="button" className="secundario" onClick={onReprocess}>Reprocesar</button> : null}
+        </div>
       ) : null}
 
       {rejected.length > 0 ? (
@@ -134,12 +153,12 @@ export function RayosX({ packet, field, onClose, onReview }: Props) {
         open={reviewOpen}
         onClose={() => setReviewOpen(false)}
         onSubmit={async (body) => {
-          const e = await onReview(body);
-          if (!e) setReviewOpen(false);
-          return e;
+          const r = await onReview(body);
+          if (r.kind === "ok") setReviewOpen(false);
+          return r;
         }}
       />
-      {scan ? <ScanViewer src={scanUrl(packet.caseId)} bbox={scan.evidence.bbox} onClose={() => setScan(null)} /> : null}
+      {scan ? <ScanViewer src={scanUrl(packet.caseId)} bbox={scan.evidence.bbox} quote={scan.evidence.quote} locator={scan.evidence.locator} onClose={() => setScan(null)} /> : null}
     </aside>
   );
 }

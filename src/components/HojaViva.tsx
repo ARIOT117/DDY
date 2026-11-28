@@ -1,42 +1,42 @@
 import type { ReactNode } from "react";
 import type { CasePacket, FieldLedger } from "@/types/contracts";
-import { unitFromLabel, caseStatusText, formatValue, selectableCandidates, shortRevision, splitNumber, statusInfo, uniqueValues } from "./logic";
+import { STATUS, caseStatusText, conflictParts, formatResolutionTime, formatValue, shortRevision, splitTitle } from "./logic";
+import { Valor } from "./Valor";
 import { PreparationInfo } from "./PreparationInfo";
+import { Pendientes } from "./Pendientes";
 
 function Title({ name }: { name: string }) {
-  const m = /^(Ficha de trámite)\s+(predial)/i.exec(name);
-  if (m) return <h1>{m[1]}<br /><i>{m[2]}.</i></h1>;
-  return <h1>{name}</h1>;
+  const t = splitTitle(name);
+  return t ? <h1>{t.head} <i>{t.em}</i>{t.rest ? ` ${t.rest}` : "."}</h1> : <h1>{name}</h1>;
 }
 
+/** Cifra en serif solo si el valor es numérico; el texto va en sans. */
 function BigValue({ field }: { field: FieldLedger }) {
-  if (field.selectedValue === null && field.status === "conflict" && field.kind === "number") {
-    const vals = uniqueValues(selectableCandidates(field));
-    const parts = vals.map((v) => splitNumber(v));
-    if (vals.length > 0 && parts.every(Boolean)) {
-      const unit = parts.map((p) => p!.unit).find((u) => u) ?? unitFromLabel(field.label);
-      return (
-        <span className="cifra">
-          {parts.map((p, i) => (
-            <span key={i}>{i > 0 ? <em> o </em> : null}{p!.num}</span>
-          ))}
-          {unit ? <em> {unit}</em> : null}
-        </span>
-      );
-    }
-  }
-  return <span className="cifra">{formatValue(field)}</span>;
+  const cp = conflictParts(field);
+  if (cp) return <span className="cifra"><Valor {...cp} /></span>;
+  return <span className={field.kind === "number" ? "cifra" : "valor-texto"}>{formatValue(field)}</span>;
 }
 
 export function HojaViva({
   packet,
   activeKey,
   onSelect,
+  onGoTo,
+  onGoApprove,
+  flashKey,
+  descarga,
+  aviso,
   children,
 }: {
   packet: CasePacket;
   activeKey: string | null;
-  onSelect: (key: string, el: HTMLElement) => void;
+  onSelect: (key: string) => void;
+  onGoTo: (key: string) => void;
+  onGoApprove: () => void;
+  flashKey?: string | null;
+  descarga?: ReactNode;
+  /** Aviso que debe verse junto a la hoja (p. ej. revisión obsoleta). */
+  aviso?: ReactNode;
   children?: ReactNode;
 }) {
   return (
@@ -46,13 +46,30 @@ export function HojaViva({
         <span>{packet.status === "approved" ? "REVISIÓN APROBADA" : "BORRADOR DE REVISIÓN"}</span>
       </div>
       <Title name={packet.templateName} />
-      <p className="titular">{packet.personName}</p>
-      <p className={`estado-caso estado-${packet.status}`}>{caseStatusText(packet)}</p>
+      <p className="titular">
+        {packet.personName}
+        {packet.status !== "approved" ? <span className={`estado-caso estado-${packet.status}`}> · {caseStatusText(packet)}</span> : null}
+      </p>
+      {aviso}
+      <Pendientes packet={packet} onGoTo={onGoTo} onGoApprove={onGoApprove} descarga={descarga} />
 
-      <div className="seccion">Datos del expediente</div>
+      <h2 className="seccion">Datos del expediente</h2>
+      <details className="leyenda">
+        <summary>Qué significa cada estado</summary>
+        <ul>
+          {Object.values(STATUS).map((st) => (
+            <li key={st.label}>
+              <span className={`tono-${st.tone}`}><span aria-hidden="true">{st.symbol}</span> <strong>{st.label}</strong></span> · {st.summary}
+            </li>
+          ))}
+        </ul>
+        <p className="atajos">
+          Atajos: <kbd>]</kbd> campo siguiente · <kbd>[</kbd> campo anterior · <kbd>Esc</kbd> cierra Rayos X.
+        </p>
+      </details>
       <ul className="campos">
         {packet.fields.map((f) => {
-          const info = statusInfo(f.status);
+          const info = STATUS[f.status];
           const destacado = f.blocking || f.status === "conflict";
           const activo = activeKey === f.fieldKey;
           return (
@@ -64,17 +81,27 @@ export function HojaViva({
                 aria-controls="panel-rayosx"
                 aria-expanded={activo}
                 aria-current={activo ? "true" : undefined}
-                onClick={(e) => onSelect(f.fieldKey, e.currentTarget)}
+                onClick={() => onSelect(f.fieldKey)}
               >
                 <span className="campo-label">{f.label}</span>
+                <span className="sr-only">, </span>
                 <span className="campo-valor">{destacado ? <BigValue field={f} /> : formatValue(f)}</span>
+                <span className="sr-only">, </span>
                 <span className={`chip tono-${info.tone}`}>
                   <span aria-hidden="true">{info.symbol}</span> {info.label}
                 </span>
-                {destacado ? <span className="campo-accion">{f.status === "conflict" ? "Comparar fuentes" : "Examinar evidencia"} ↗</span> : null}
+                {destacado ? (
+                  <>
+                    <span className="sr-only">, </span>
+                    <span className="campo-accion">{f.status === "conflict" ? "Comparar fuentes →" : "Ver evidencia →"}</span>
+                  </>
+                ) : null}
               </button>
               {f.resolution ? (
-                <p className="resolucion">{f.resolution.reviewer} · {f.resolution.reason}</p>
+                <p className={`resolucion${flashKey === f.fieldKey ? " nueva" : ""}`}>
+                  {f.resolution.reviewer} · {f.resolution.reason}
+                  {formatResolutionTime(f.resolution.at) ? <> · <span className="mono">{formatResolutionTime(f.resolution.at)}</span></> : null}
+                </p>
               ) : null}
             </li>
           );
@@ -83,7 +110,7 @@ export function HojaViva({
 
       {packet.alerts.length > 0 ? (
         <>
-          <div className="seccion">Avisos</div>
+          <h2 className="seccion">Avisos</h2>
           <ul className="avisos">
             {packet.alerts.map((a) => (
               <li key={a.id}>
@@ -97,9 +124,9 @@ export function HojaViva({
         </>
       ) : null}
 
-      <PreparationInfo packet={packet} />
       {children}
       <p className="fino">La aprobación del revisor no certifica la verdad jurídica de las fuentes.</p>
+      <PreparationInfo packet={packet} />
       <footer className="pie">
         <span>TRAZA · Hoja de revisión</span>
         <span>{shortRevision(packet.revisionId)}</span>
