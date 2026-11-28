@@ -68,6 +68,24 @@ describe("SI en la nube como proveedor principal", () => {
     expect(schema).not.toContain("verified");
   });
 
+  it("un fallo pasajero de la nube se reintenta una vez", async () => {
+    useCloud();
+    let calls = 0;
+    reply = () => (++calls === 1 ? { status: 529, json: {} } : cloudOk([{ fieldKey: "titular", lineId: "L01", value: "MARÍA ELENA TORRES" }]));
+    const r = await extractFromScan(RECORDS);
+    expect(calls).toBe(2);
+    expect(r.execution).toMatchObject({ mode: "live_si", responseStatus: "used" });
+  });
+
+  it("un error de la petición (4xx) no se reintenta", async () => {
+    useCloud();
+    let cloudCalls = 0;
+    reply = (p) => (p === "/nube" ? (cloudCalls++, { status: 400, json: {} }) : ollamaOk([]));
+    const r = await extractFromScan(RECORDS);
+    expect(cloudCalls).toBe(1);
+    expect(r.execution.note).toMatch(/nube falló \(HTTP 400\)/);
+  });
+
   it("si la nube falla, usa Ollama y lo declara", async () => {
     useCloud();
     reply = (p) => (p === "/nube" ? { status: 529, json: {} } : ollamaOk([{ fieldKey: "titular", lineId: "L01", value: "MARÍA ELENA TORRES" }]));
