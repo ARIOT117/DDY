@@ -47,7 +47,9 @@ export function buildLedger(candidates: Candidate[], snaps: Snapshot[], clavePre
     }
   }
   for (const s of snaps.filter((x) => x.summary.status === "failed")) {
-    alerts.push({ id: `source:${s.summary.id}`, kind: "source_invalid", severity: "warning", resolved: false, message: `No se pudo leer la fuente ${s.summary.name}.` });
+    // Bloqueante: sin esta fuente un conflicto podría desaparecer en silencio. Se corrige reprocesando.
+    alerts.push({ id: `source:${s.summary.id}`, kind: "source_invalid", severity: "blocking", resolved: false,
+      message: `No se pudo leer la fuente ${s.summary.name}; reprocesa el expediente antes de aprobar.` });
   }
   const pago = fields.find((f) => f.fieldKey === "estado_pago")?.selectedValue;
   if (pago && normText(pago).includes("ADEUDO")) {
