@@ -30,8 +30,6 @@ scripts/demo.sh check                # Tesseract, Ollama, modelo y API; debe ter
 | Carlos Mendoza Ruiz | EXP-2026-001 | Nombre y folio no coinciden: sin resultados |
 | cualquiera | EXP-999 | Expediente inexistente: sin resultados |
 
-En la aprobación, escribe el nombre del revisor **al final**, justo antes de pulsar «Aprobar revisión»: resolver un conflicto crea una revisión nueva y limpia ese campo.
-
 Para demostrar que no hay respuestas fijas: cambia `120` por `122` en la fila `CLAVE-DEMO-001` de `fixtures/catastro.csv`, pulsa «Reprocesar» y el conflicto mostrará 122. Para volver: `git restore fixtures/`.
 
 ## 4. Abrir el Word descargado
