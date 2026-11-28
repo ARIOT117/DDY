@@ -17,12 +17,18 @@ export function SearchPanel({ searching, searched, matches, preparing, preparedC
   const [name, setName] = useState("");
   const [folio, setFolio] = useState("");
   return (
-    <section className="busqueda" aria-label="Buscar expediente">
+    <section className={preparedCaseId ? "busqueda" : "busqueda consulta"} aria-label="Buscar expediente">
+      {!preparedCaseId && (
+        <div className="consulta-titulo">
+          <h1>Buscar <i>expediente.</i></h1>
+          <p>Introduce el nombre del titular y el folio para consultar sus documentos.</p>
+        </div>
+      )}
       <form
         className="busqueda-form"
         onSubmit={(e) => {
           e.preventDefault();
-          if (name.trim() && folio.trim()) onSearch(name, folio);
+          if (name.trim() && folio.trim()) onSearch(name.trim(), folio.trim());
         }}
       >
         <label>
@@ -54,7 +60,7 @@ export function SearchPanel({ searching, searched, matches, preparing, preparedC
               </button>
             )}
           </div>
-          {preparing ? <p className="progreso" role="status">Preparando: leyendo fuentes simuladas, OCR y SI…</p> : null}
+          {preparing ? <p className="progreso" role="status">Preparando el expediente… La lectura de fuentes puede tomar un momento.</p> : null}
         </div>
       ))}
     </section>

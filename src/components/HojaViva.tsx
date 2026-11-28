@@ -43,7 +43,7 @@ export function HojaViva({
     <section className="hoja" aria-label="Hoja Viva">
       <div className="folio">
         <span>{packet.folio}</span>
-        <span>BORRADOR DE REVISIÓN</span>
+        <span>{packet.status === "approved" ? "REVISIÓN APROBADA" : "BORRADOR DE REVISIÓN"}</span>
       </div>
       <Title name={packet.templateName} />
       <p className="titular">{packet.personName}</p>
@@ -71,7 +71,7 @@ export function HojaViva({
                 <span className={`chip tono-${info.tone}`}>
                   <span aria-hidden="true">{info.symbol}</span> {info.label}
                 </span>
-                {destacado ? <span className="campo-accion">Comparar fuentes ↗</span> : null}
+                {destacado ? <span className="campo-accion">{f.status === "conflict" ? "Comparar fuentes" : "Examinar evidencia"} ↗</span> : null}
               </button>
               {f.resolution ? (
                 <p className="resolucion">{f.resolution.reviewer} · {f.resolution.reason}</p>

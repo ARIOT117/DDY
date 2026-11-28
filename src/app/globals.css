@@ -1,11 +1,11 @@
 :root {
-  --tinta: #492332;
-  --papel: #F8F5EC;
+  --tinta: #492737;
+  --papel: #FFFCF5;
   --grafito: #262725;
   --ambar: #805012;
   --pino: #285448;
-  --fondo: #e8e5dd;
-  --regla: #cdc8be;
+  --fondo: #EEEBE4;
+  --regla: #D4CEC3;
   --serif: Georgia, "Times New Roman", serif;
   --sans: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
   --mono: ui-monospace, Consolas, "Liberation Mono", monospace;
@@ -81,11 +81,11 @@ h1 i { font-weight: 400; }
 .seccion { border-bottom: 1px solid var(--grafito); padding-bottom: 6px; font-weight: bold; margin-top: 8px; }
 .campos { list-style: none; margin: 0 0 18px; padding: 0; }
 .campos li { border-bottom: 1px solid var(--regla); }
-.campo { position: relative; width: 100%; display: grid; grid-template-columns: minmax(0, 42%) minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; text-align: left; background: transparent; border: 0; color: var(--grafito); padding: 10px 4px; }
+.campo { position: relative; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; text-align: left; background: transparent; border: 0; color: var(--grafito); padding: 10px 4px; }
 .campo-label { color: #53504a; }
 .campo-valor { text-align: right; overflow-wrap: anywhere; }
 .campo:hover { background: #f0ecdf; }
-.campo.destacado { background: #eee3c9; padding: 14px 19px; grid-template-columns: 1fr auto; }
+.campo.destacado { background: #F5E8CC; padding: 14px 19px; grid-template-columns: 1fr auto; }
 .campo.destacado .campo-label { grid-column: 1; grid-row: 1; font-weight: 600; color: var(--grafito); }
 .campo.destacado .chip { grid-column: 2; grid-row: 1; }
 .campo.destacado .campo-valor { grid-column: 1 / -1; text-align: left; }
@@ -93,7 +93,7 @@ h1 i { font-weight: 400; }
 .cifra { font: 38px/1.2 var(--serif); letter-spacing: -1.7px; color: var(--grafito); }
 .cifra em { font-size: .65em; color: #665a4c; font-style: normal; }
 /* Marca de margen: escuadras enfrentadas unidas por línea fina en el campo activo */
-.campo.activo { background: #eee3c9; }
+.campo.activo { background: #F5E8CC; }
 .campo.activo::after { content: ""; position: absolute; right: 0; top: 50%; width: 22px; height: 14px; border-bottom: 1px solid var(--tinta); border-right: 2px solid var(--tinta); transform-origin: right; animation: trazo var(--entrada) var(--curva); }
 .chip { font-size: 14px; white-space: nowrap; }
 .tono-pino { color: var(--pino); }
@@ -136,9 +136,9 @@ h1 i { font-weight: 400; }
 .localizador { font-size: 12px; color: #58544d; margin: 0 0 8px; overflow-wrap: anywhere; }
 .cols blockquote, .cols code { margin: 0; overflow-wrap: anywhere; }
 .cols blockquote { font: 16px/1.45 var(--serif); }
-.cols code { font-size: 13px; line-height: 1.5; word-break: break-all; }
-.meta-fuente { display: flex; min-width: 0; white-space: nowrap; }
-.meta-nombre { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.cols code { font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.meta-fuente { display: block; min-width: 0; overflow-wrap: anywhere; line-height: 1.45; }
+.meta-nombre { font-weight: 600; }
 .loc-code { overflow-wrap: anywhere; }
 .nota { font-size: 13px; color: #58544d; margin: 8px 0 0; }
 .sin-opciones { border-left: 4px solid var(--ambar); padding: 8px 12px; background: #f3e8d4; max-width: 60ch; }
@@ -163,7 +163,7 @@ dialog.visor { width: min(1000px, 96vw); max-width: 96vw; max-height: 94vh; over
 .visor-top h2 { margin: 0; font-size: 26px; }
 .visor-lienzo { position: relative; display: block; width: 100%; margin-top: 8px; }
 .visor-lienzo img { display: block; width: 100%; height: auto; border: 1px solid var(--regla); }
-.visor-recuadro { position: absolute; border: 3px solid var(--tinta); background: #49233222; pointer-events: none; }
+.visor-recuadro { position: absolute; border: 3px solid var(--tinta); background: #49273722; pointer-events: none; }
 
 @keyframes entrada { from { opacity: .4; transform: translateX(12px); } to { opacity: 1; transform: none; } }
 @keyframes trazo { from { transform: scaleX(.1); } }
@@ -191,3 +191,45 @@ dialog.visor { width: min(1000px, 96vw); max-width: 96vw; max-height: 94vh; over
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
+
+/* La consulta tiene el formato de una portada. Al abrir un expediente se compacta. */
+.consulta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, .85fr);
+  gap: 24px clamp(30px, 6vw, 90px);
+  align-items: center;
+  margin: clamp(24px, 8vh, 88px) auto;
+  max-width: 1080px;
+  padding: clamp(26px, 5vw, 74px);
+  border-top: 2px solid var(--tinta);
+  border-bottom: 1px solid var(--regla);
+  background: var(--papel);
+}
+.consulta-titulo h1 { font-size: clamp(52px, 5.6vw, 80px); margin: 0; }
+.consulta-titulo h1 i { display: block; }
+.consulta-titulo p { max-width: 30ch; color: #58524d; }
+.consulta .busqueda-form { grid-template-columns: 1fr; gap: 16px; }
+.consulta .busqueda-form .primario { justify-self: start; min-width: 120px; }
+.consulta .coincidencia, .consulta .vacio { grid-column: 1 / -1; border: 0; border-top: 1px solid var(--regla); padding: 16px 0 0; }
+.preparacion { padding: 12px 0; border-block: 1px solid var(--regla); }
+.preparacion .modos { font-size: 13px; }
+.preparacion summary { display: list-item; align-content: center; color: var(--tinta); }
+.hoja { border-top: 2px solid var(--tinta); }
+.campo.activo:not(.destacado) { background: #ede7eb; }
+.campo { scroll-margin-top: calc(var(--alto-cabecera) + 18px); }
+.cols .localizador { margin: 12px 0 3px; }
+.valor { font-variant-numeric: lining-nums tabular-nums; }
+dialog { border: 0; border-top: 3px solid var(--tinta); box-shadow: 0 22px 70px #2a172338; }
+dialog[open] { animation: desplegar 180ms var(--curva); }
+dialog::backdrop { background: #2e2532a6; }
+.opcion:has(input:checked) { background: #eee7ea; }
+.opcion { padding-inline: 8px; }
+.primario:not(:disabled):not([aria-disabled=true]):hover { background: #61364a; }
+.primario:not(:disabled):not([aria-disabled=true]):active { transform: translateY(1px); }
+@keyframes desplegar { from { opacity: 0; transform: translateY(6px); } }
+@media (max-width: 800px) {
+  .consulta { grid-template-columns: minmax(0, 1fr); margin: 18px 0; padding: 24px; }
+  .consulta-titulo h1 { font-size: clamp(38px, 9vw, 58px); }
+  .consulta-titulo h1 i { display: inline; }
+  .consulta-titulo p { margin-bottom: 0; }
+}

@@ -36,8 +36,8 @@ function Evidencia({ c, packet, field, onScan }: { c: Candidate; packet: CasePac
         <span> · {format}</span>
       </div>
       <Cifra value={c.value} numeric={field.kind === "number"} fallbackUnit={unitFromLabel(field.label)} />
-      <p className="localizador mono"><span className="loc-code">{ev.locator}</span>{extra.length ? ` · ${extra.join(" · ")}` : ""}</p>
       {isScan ? <blockquote>{ev.quote}</blockquote> : <code>{ev.quote}</code>}
+      <p className="localizador mono"><span className="loc-code">{ev.locator}</span>{extra.length ? ` · ${extra.join(" · ")}` : ""}</p>
       <div>
         {ev.verificationNote ? <p className="nota">{ev.verificationNote}</p> : null}
         {isScan ? (
