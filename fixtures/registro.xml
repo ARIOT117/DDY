@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fuente simulada. Datos sintéticos de demostración; no proviene de ningún Registro Público real. -->
+<registro>
+  <predio clave="CLAVE-DEMO-001">
+    <folio>FR-DEMO-007731</folio>
+    <gravamenes>Libre de gravamen</gravamenes>
+  </predio>
+  <predio clave="CLAVE-DEMO-003">
+    <folio>FR-DEMO-009120</folio>
+    <gravamenes>Hipoteca vigente</gravamenes>
+  </predio>
+</registro>

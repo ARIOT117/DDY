@@ -1,0 +1,4 @@
+clave_predio,superficie_terreno_m2,superficie_construida_m2,domicilio
+CLAVE-DEMO-001,120,98,"Calle Encino 125, Col. Las Granjas"
+CLAVE-DEMO-002,200,140,"Av. Nogal 48, Col. Centro"
+CLAVE-DEMO-003,125,60,"Calle Roble 9, Col. Norte"

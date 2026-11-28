@@ -1,0 +1,7 @@
+{
+  "_aviso": "Fuente simulada. Datos sintéticos de demostración; no proviene de ningún gestor real.",
+  "expedientes": [
+    { "folio": "EXP-2026-001", "clienteId": "CLI-0001", "clavePredio": "CLAVE-DEMO-001", "tramite": "Traslado de dominio" },
+    { "folio": "EXP-2026-002", "clienteId": "CLI-0002", "clavePredio": "CLAVE-DEMO-002", "tramite": "Traslado de dominio" }
+  ]
+}
