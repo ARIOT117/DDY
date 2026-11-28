@@ -1,0 +1,8 @@
+{
+  "_aviso": "Fuente simulada. Datos sintéticos de demostración; no proviene de ningún CRM real.",
+  "clientes": [
+    { "id": "CLI-0001", "nombre": "María Elena Torres", "codigo": "DEMO-CRM-0001" },
+    { "id": "CLI-0002", "nombre": "Carlos Mendoza Ruiz", "codigo": "DEMO-CRM-0002" },
+    { "id": "CLI-0003", "nombre": "María Elena Torres Ochoa", "codigo": "DEMO-CRM-0003" }
+  ]
+}
