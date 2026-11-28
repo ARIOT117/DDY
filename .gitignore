@@ -1,0 +1,10 @@
+node_modules/
+.next/
+out/
+.env.local
+.env*.local
+.traza-state/
+fixtures/tmp/
+*.tsbuildinfo
+next-env.d.ts
+spike/node_modules/
