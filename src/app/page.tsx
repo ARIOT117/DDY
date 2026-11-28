@@ -207,7 +207,7 @@ export default function Home() {
                 activeKey={activeKey}
                 onSelect={(key) => dispatch({ type: "open", key })}
               >
-                <ApprovalBar key={packet.revisionId} packet={packet} onApprove={onApprove} />
+                <ApprovalBar key={packet.caseId} packet={packet} onApprove={onApprove} />
                 <ExportButton packet={packet} onExport={onExport} />
               </HojaViva>
             </div>
