@@ -16,6 +16,13 @@ export function ApprovalBar({
   const [sending, setSending] = useState(false);
   const [err, setErr] = useState<ApiClientError | null>(null);
   const [invalid, setInvalid] = useState(false);
+  // El nombre se conserva entre revisiones del mismo expediente; solo el error viejo se descarta.
+  const [seenRevision, setSeenRevision] = useState(packet.revisionId);
+  if (seenRevision !== packet.revisionId) {
+    setSeenRevision(packet.revisionId);
+    setErr(null);
+    setInvalid(false);
+  }
   const blockers = approvalBlockers(packet);
   const approved = packet.status === "approved";
 
