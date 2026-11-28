@@ -12,8 +12,18 @@ case "${1:-}" in
   check)
     echo "Entorno"
     tesseract --list-langs 2>/dev/null | grep -qx spa && ok "Tesseract con español (spa)" || bad "Falta Tesseract o el idioma spa (OCR caerá a cached o la escritura fallará)"
-    if grep -qE '^SI_PROVIDER=ollama' .env.local 2>/dev/null; then ok ".env.local: SI_PROVIDER=ollama, modelo $MODEL"; else echo "  · .env.local sin SI_PROVIDER: la app correrá en deterministic_fallback (sin SI)"; fi
-    if curl -sf -m 3 http://localhost:11434/api/tags | grep -q "\"$MODEL\""; then ok "Ollama responde y tiene $MODEL"; else bad "Ollama no responde o no tiene $MODEL"; fi
+    PROVIDER="$(grep -E '^SI_PROVIDER=' .env.local 2>/dev/null | cut -d= -f2-)"
+    case "$PROVIDER" in
+      cloud)
+        grep -qE '^SI_API_KEY=.+' .env.local && grep -qE '^SI_CLOUD_MODEL=.+' .env.local \
+          && ok ".env.local: SI_PROVIDER=cloud con clave y modelo ($(grep -E '^SI_CLOUD_MODEL=' .env.local | cut -d= -f2-)); respaldo: Ollama $MODEL" \
+          || bad ".env.local: SI_PROVIDER=cloud pero falta SI_API_KEY o SI_CLOUD_MODEL (caerá a Ollama)" ;;
+      ollama) ok ".env.local: SI_PROVIDER=ollama, modelo $MODEL" ;;
+      *) echo "  · .env.local sin SI_PROVIDER: la app correrá en deterministic_fallback (sin SI)" ;;
+    esac
+    if curl -sf -m 3 http://localhost:11434/api/tags | grep -q "\"$MODEL\""; then ok "Ollama responde y tiene $MODEL"
+    elif [ "$PROVIDER" = cloud ]; then echo "  · Ollama no responde: si la nube falla, se usarán reglas deterministas"
+    else bad "Ollama no responde o no tiene $MODEL"; fi
     echo "API ($URL)"
     curl -sf -m 5 "$URL/api/cases?name=Mar%C3%ADa%20Elena%20Torres&folio=EXP-2026-001" | grep -q '"caseId":"EXP-2026-001"' && ok "búsqueda expediente A" || bad "búsqueda expediente A (¿está corriendo TRAZA en $URL?)"
     curl -sf -m 5 "$URL/api/cases?name=Carlos%20Mendoza%20Ruiz&folio=EXP-2026-002" | grep -q '"caseId":"EXP-2026-002"' && ok "búsqueda expediente B" || bad "búsqueda expediente B"

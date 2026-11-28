@@ -7,7 +7,7 @@ Todo corre en local con datos sintéticos. No hay secretos: `.env.local` solo di
 ```bash
 sudo pacman -S tesseract tesseract-data-spa        # OCR en español (Arch/CachyOS)
 ollama pull qwen2.5:7b-instruct-q4_K_M             # modelo de SI local
-cp .env.example .env.local                         # SI_PROVIDER=ollama
+cp .env.example .env.local                         # luego: SI_PROVIDER=cloud, SI_API_KEY y SI_CLOUD_MODEL (o deja ollama)
 npm ci && npm run build
 ```
 
@@ -18,7 +18,7 @@ sudo systemctl start ollama          # si no está activo: systemctl is-active o
 scripts/demo.sh reset                # deja ambos expedientes sin decisiones ni aprobaciones
 npm start                            # TRAZA en http://localhost:3000 (otra terminal)
 scripts/demo.sh warm                 # carga el modelo 2 h: la primera preparación tarda ~4 s y no ~10 s
-scripts/demo.sh check                # Tesseract, Ollama, modelo y API; debe terminar en «Listo para la demo.»
+scripts/demo.sh check                # Tesseract, proveedor de SI, Ollama y API; debe terminar en «Listo para la demo.»
 ```
 
 ## 3. Datos de la demo
@@ -42,8 +42,17 @@ Página 1: carátula con valores, avisos, modo de SI/OCR y firma humana vacía. 
 
 ## 5. Si falla la SI
 
-- Si Ollama se cae, TRAZA sigue funcionando sola: la hoja muestra `local_si · rejected` y la nota «No demuestra el componente de SI en esta preparación». El verificador, el conflicto y el Word funcionan igual.
-- Para presentar sin Ollama a propósito: `SI_PROVIDER= npm start` → la hoja muestra `deterministic_fallback`. **No decir que la SI corrió** en ese caso.
+La cadena es automática y siempre queda rotulada en la hoja y en el Word:
+
+| Qué pasa | La hoja muestra |
+|---|---|
+| La nube responde | `live_si · used` con el modelo de la nube |
+| Falla la nube (red, clave, límite) | `local_si · used` y la nota «SI en la nube falló (…)» |
+| Fallan la nube y Ollama | `local_si · rejected` y «No demuestra el componente de SI en esta preparación» |
+
+- El verificador, el conflicto y el Word funcionan igual en los tres casos.
+- Sin internet en el lugar: `SI_PROVIDER=ollama` en `.env.local` y reinicia `npm start`.
+- Para presentar sin ninguna SI a propósito: `SI_PROVIDER= npm start` → `deterministic_fallback`. **No decir que la SI corrió** en ese caso.
 - Si falta Tesseract: con un OCR real previo de la misma imagen la hoja dice `OCR cached`; sin él, la escritura aparece como fuente fallida y la aprobación queda bloqueada hasta reprocesar.
 
 ## 6. Reinicio
