@@ -13,13 +13,12 @@ import {
   searchCases,
 } from "@/lib/apiClient";
 import { initialState, reducer } from "./state";
-import { blockerTargets, discardAction, homeUrl, readCaseUrl, type MutationResult } from "./logic";
+import { blockerTargets, discardAction, homeUrl, readCaseUrl, sameFolio, type MutationResult } from "./logic";
+import { MOBILE_QUERY } from "./media";
 
-export const MOBILE_QUERY = "(max-width: 800px)";
 export const isLiso = () => new URLSearchParams(window.location.search).get("fondo") === "liso";
 const clearUrl = () => window.history.replaceState(null, "", homeUrl(isLiso()));
 const toError = (e: unknown) => (e instanceof ApiClientError ? e : new ApiClientError("INTERNAL", 0, messageFor(e)));
-const sameFolio = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 type OpenOpts = { keepScroll: true; quiet?: boolean };
 type Opts = {
@@ -29,7 +28,10 @@ type Opts = {
   onStale: () => void;
   /** La hoja se recarga sola con un campo abierto: el foco debe volver a ese campo. */
   onReloadOpen: (key: string) => void;
+  /** Dónde debe quedar el foco cuando la hoja termine de pintarse: Pendientes o el botón de descarga. */
+  onFocus: (target: "pend" | "export") => void;
 };
+type PrepareOpts = { force?: boolean; autoOpen?: boolean; focus?: boolean };
 
 /**
  * Orquestación del expediente: búsqueda, preparación, arranque desde URL y mutaciones.
@@ -91,10 +93,10 @@ export function useExpediente(opts: Opts) {
   }, []);
 
   // Preparación (cancelable: solo se deja de esperar, la SI puede seguir en el servidor)
-  const prepare = useCallback(async (c: Pick<CaseSummary, "caseId" | "personName" | "folio">, o?: { force?: boolean; autoOpen?: boolean }): Promise<CasePacket | null> => {
+  const prepare = useCallback(async (c: Pick<CaseSummary, "caseId" | "personName" | "folio">, o?: PrepareOpts): Promise<CasePacket | null> => {
     if (stateRef.current.preparing) return null;
     const { g, signal } = begin();
-    dispatch({ type: "prepare_start" });
+    dispatch({ type: "prepare_start", caseId: c.caseId });
     try {
       const body = { personName: c.personName, folio: c.folio };
       const p = await prepareCase(c.caseId, o?.force ? { ...body, force: true } : body, { signal });
@@ -102,6 +104,7 @@ export function useExpediente(opts: Opts) {
       const fromPortada = stateRef.current.packet === null;
       dispatch({ type: "prepare_ok", packet: p });
       if (fromPortada) window.scrollTo({ top: 0, behavior: "instant" });
+      if (o?.focus) optsRef.current.onFocus("pend");
       // En escritorio el Rayos X ya muestra el primer bloqueo, sin mover el foco.
       if (o?.autoOpen && !window.matchMedia(MOBILE_QUERY).matches) {
         const first = blockerTargets(p).find((b) => b.fieldKey);
@@ -120,29 +123,53 @@ export function useExpediente(opts: Opts) {
   const cancelPrepare = useCallback(() => {
     ctrl.current?.abort();
     ++gen.current;
-    dispatch({ type: "prepare_cancel", notice: "Se dejó de esperar. La SI puede seguir trabajando en el servidor; el resultado no se aplicará aquí." });
+    dispatch({ type: "prepare_cancel", notice: "Se dejó de esperar. El servidor puede seguir trabajando; el resultado no se aplicará aquí." });
   }, []);
 
   const reload = useCallback(() => {
     const p = stateRef.current.packet;
-    if (p) void prepare(p);
+    if (p) void prepare(p, { focus: true });
   }, [prepare]);
 
-  // Recarga: ?nombre=…&folio=…#campo=… reabre el expediente guardado (sin force)
+  // Abre lo que dice la URL (?nombre=…&folio=…#campo=…): al recargar y al volver atrás/adelante. Sin force.
+  const openFromUrl = useCallback(async () => {
+    const u = readCaseUrl(window.location.search, window.location.hash);
+    const cur = stateRef.current;
+    if (!u.name || !u.folio) {
+      // Atrás hasta la URL sin expediente: se quita la hoja y se limpia la búsqueda (no cuenta como búsqueda del usuario).
+      if (cur.packet) {
+        setQuery({ name: "", folio: "" });
+        dispatch({ type: "home" });
+      }
+      return;
+    }
+    const { name, folio, fieldKey } = u;
+    if (cur.packet && sameFolio(cur.packet.folio, folio)) {
+      if (fieldKey && cur.packet.fields.some((f) => f.fieldKey === fieldKey)) optsRef.current.onOpen(fieldKey, { keepScroll: true });
+      else if (cur.activeKey) dispatch({ type: "close" });
+      return;
+    }
+    setQuery({ name, folio });
+    const c = (await onSearch(name, folio, { keepUrl: true, exact: true }))?.find((x) => sameFolio(x.folio, folio));
+    if (!c) return;
+    const p = await prepare(c, { autoOpen: !fieldKey, focus: !fieldKey });
+    if (p && fieldKey && p.fields.some((f) => f.fieldKey === fieldKey)) optsRef.current.onOpen(fieldKey, { keepScroll: true });
+  }, [onSearch, prepare]);
+
   useEffect(() => {
     if (bootRef.current) return;
     bootRef.current = true;
-    const u = readCaseUrl(window.location.search, window.location.hash);
-    if (!u.name || !u.folio) return;
-    const { name, folio, fieldKey } = u;
-    setQuery({ name, folio });
-    void (async () => {
-      const c = (await onSearch(name, folio, { keepUrl: true, exact: true }))?.find((x) => sameFolio(x.folio, folio));
-      if (!c) return;
-      const p = await prepare(c, { autoOpen: !fieldKey });
-      if (p && fieldKey && p.fields.some((f) => f.fieldKey === fieldKey)) optsRef.current.onOpen(fieldKey, { keepScroll: true });
-    })();
-  }, [onSearch, prepare]);
+    void openFromUrl();
+  }, [openFromUrl]);
+
+  useEffect(() => {
+    const h = () => void openFromUrl();
+    window.addEventListener("popstate", h);
+    return () => window.removeEventListener("popstate", h);
+  }, [openFromUrl]);
+
+  const open = useCallback((key: string, o?: { quiet?: boolean }) => dispatch({ type: "open", key, quiet: o?.quiet }), []);
+  const close = useCallback(() => dispatch({ type: "close" }), []);
 
   // --- Mutaciones: resultado discriminado para que el componente lo muestre junto al control ---
   const guard = (err: ApiClientError): MutationResult => {
@@ -152,8 +179,7 @@ export function useExpediente(opts: Opts) {
     }
     if (err.code === "STALE_REVISION") {
       optsRef.current.onStale();
-      dispatch({ type: "close" });
-      dispatch({ type: "error", error: err });
+      dispatch({ type: "stale" });
       setStaleSeq((n) => n + 1);
     }
     return { kind: "error", error: err };
@@ -201,23 +227,34 @@ export function useExpediente(opts: Opts) {
 
   const onApprove = (reviewer: string) =>
     mutate("aprobaba", (cur) => approveCase(cur.caseId, { revisionId: cur.revisionId, reviewer }), (p) =>
-      dispatch({ type: "packet", packet: p, notice: `Aprobada por ${reviewer}.` }),
+      {
+        dispatch({ type: "packet", packet: p, notice: `Aprobada por ${reviewer}.` });
+        optsRef.current.onFocus("export");
+      },
     );
 
   const onExport = async (): Promise<ApiClientError | null> => {
     const cur = stateRef.current.packet;
     if (!cur || cur.status !== "approved") return null;
     const g = gen.current;
+    // Solo se descarga (o se avisa) si en pantalla sigue el mismo expediente, la misma revisión y aprobada.
+    const sigue = () => {
+      const now = stateRef.current.packet;
+      return g === gen.current && now !== null && now.caseId === cur.caseId && now.revisionId === cur.revisionId && now.status === "approved";
+    };
     try {
       const { blob, filename } = await exportCase(cur.caseId, cur.revisionId);
-      if (g === gen.current) downloadBlob(blob, filename);
+      if (sigue()) downloadBlob(blob, filename);
+      else if (stateRef.current.packet?.caseId === cur.caseId) {
+        dispatch({ type: "discard", aviso: "La hoja cambió mientras se descargaba. No se descargó el archivo; revisa la hoja y vuelve a descargar cuando esté aprobada." });
+      }
       return null;
     } catch (e) {
-      if (g !== gen.current) return null;
+      if (!sigue()) return null;
       const r = guard(toError(e));
       return r.kind === "error" ? r.error : null;
     }
   };
 
-  return { state, dispatch, stateRef, query, setQuery, flashKey, staleSeq, onSearch, prepare, cancelPrepare, reload, onReview, onApprove, onExport };
+  return { state, open, close, query, setQuery, flashKey, staleSeq, onSearch, prepare, cancelPrepare, reload, onReview, onApprove, onExport };
 }

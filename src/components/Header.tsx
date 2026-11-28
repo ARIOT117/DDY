@@ -8,7 +8,12 @@ export function Header({ mock, compact, homeHref = "/" }: { mock: boolean; compa
       </a>
       <span className="producto">Hoja Viva</span>
       {mock ? <strong className="modo-mock">MODO MOCK · desarrollo, no es el motor real</strong> : null}
-      {compact ? <small className="aviso-datos">Datos sintéticos de demostración</small> : null}
+      {compact ? (
+        <small className="aviso-datos">
+          <span className="aviso-largo">Datos sintéticos de demostración</span>
+          <span className="aviso-corto">Datos sintéticos</span>
+        </small>
+      ) : null}
     </header>
   );
 }

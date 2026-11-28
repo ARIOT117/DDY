@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { CasePacket, FieldLedger } from "@/types/contracts";
-import { STATUS, caseStatusText, conflictParts, formatResolutionTime, formatValue, shortRevision, splitTitle } from "./logic";
+import { STATUS, caseStatusText, conflictParts, formatResolutionTime, formatValue, shortRevision, splitTitle, titleForStatus, visibleAlerts } from "./logic";
 import { Valor } from "./Valor";
 import { PreparationInfo } from "./PreparationInfo";
 import { Pendientes } from "./Pendientes";
@@ -39,13 +39,14 @@ export function HojaViva({
   aviso?: ReactNode;
   children?: ReactNode;
 }) {
+  const avisos = visibleAlerts(packet);
   return (
     <section className="hoja" aria-label="Hoja Viva">
       <div className="folio">
         <span>{packet.folio}</span>
         <span>{packet.status === "approved" ? "REVISIÓN APROBADA" : "BORRADOR DE REVISIÓN"}</span>
       </div>
-      <Title name={packet.templateName} />
+      <Title name={titleForStatus(packet.templateName, packet.status)} />
       <p className="titular">
         {packet.personName}
         {packet.status !== "approved" ? <span className={`estado-caso estado-${packet.status}`}> · {caseStatusText(packet)}</span> : null}
@@ -108,11 +109,11 @@ export function HojaViva({
         })}
       </ul>
 
-      {packet.alerts.length > 0 ? (
+      {avisos.length > 0 ? (
         <>
           <h2 className="seccion">Avisos</h2>
           <ul className="avisos">
-            {packet.alerts.map((a) => (
+            {avisos.map((a) => (
               <li key={a.id}>
                 <span className={`chip ${a.severity === "blocking" && !a.resolved ? "tono-ambar" : "tono-neutro"}`}>
                   {a.severity === "blocking" ? "Bloquea" : "Aviso"} · {a.resolved ? "Resuelto" : "Abierto"}

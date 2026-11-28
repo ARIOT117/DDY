@@ -1,29 +1,18 @@
 "use client";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useRef, useState } from "react";
 import poster from "./portada/portada.jpg";
-
-const REDUCED = "(prefers-reduced-motion: reduce)";
-const MOBILE = "(max-width: 800px)";
+import { MOBILE_QUERY, REDUCED_QUERY, useMedia } from "./media";
 
 /** true si no debe montarse el video: movimiento reducido, móvil o ahorro de datos. */
 function useSoloPoster(): boolean {
-  return useSyncExternalStore(
-    (cb) => {
-      const a = window.matchMedia(REDUCED);
-      const b = window.matchMedia(MOBILE);
-      a.addEventListener("change", cb);
-      b.addEventListener("change", cb);
-      return () => {
-        a.removeEventListener("change", cb);
-        b.removeEventListener("change", cb);
-      };
-    },
+  return useMedia(
+    [REDUCED_QUERY, MOBILE_QUERY],
     () => {
       const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
-      return window.matchMedia(REDUCED).matches || window.matchMedia(MOBILE).matches || saveData;
+      return window.matchMedia(REDUCED_QUERY).matches || window.matchMedia(MOBILE_QUERY).matches || saveData;
     },
     // Hasta confirmar en el cliente que se puede animar, solo la foto.
-    () => true,
+    true,
   );
 }
 

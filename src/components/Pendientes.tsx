@@ -18,7 +18,7 @@ export function Pendientes({
     const a = packet.approval;
     return (
       <section className="pendientes aprobada" aria-labelledby="pend-titulo">
-        <h2 className="pendientes-titulo" id="pend-titulo">
+        <h2 className="pendientes-titulo" id="pend-titulo" tabIndex={-1}>
           {a ? `Aprobada por ${a.reviewer} · ${formatDate(a.approvedAt)}` : "Aprobada"}
         </h2>
         {descarga}
@@ -29,14 +29,14 @@ export function Pendientes({
   if (blockers.length === 0) {
     return (
       <section className="pendientes lista" aria-labelledby="pend-titulo">
-        <h2 className="pendientes-titulo" id="pend-titulo">Lista para aprobar</h2>
+        <h2 className="pendientes-titulo" id="pend-titulo" tabIndex={-1}>Lista para aprobar</h2>
         <button type="button" className="enlace-accion" onClick={onGoApprove}>Ir a la aprobación →</button>
       </section>
     );
   }
   return (
     <section className="pendientes" aria-labelledby="pend-titulo">
-      <h2 className="pendientes-titulo" id="pend-titulo">Qué impide aprobar</h2>
+      <h2 className="pendientes-titulo" id="pend-titulo" tabIndex={-1}>Qué impide aprobar</h2>
       <ul>
         {blockers.map(({ fieldKey, text, conflict }, i) => (
           <li key={`${fieldKey ?? "x"}-${i}`}>

@@ -9,9 +9,12 @@ import { ErrorNotice } from "./ErrorNotice";
 export function ApprovalBar({
   packet,
   onApprove,
+  onBlocked,
 }: {
   packet: CasePacket;
   onApprove: (reviewer: string) => Promise<MutationResult>;
+  /** Se intentó aprobar con bloqueos: el foco va a «Qué impide aprobar». */
+  onBlocked: () => void;
 }) {
   const [reviewer, setReviewer] = useState(readReviewer);
   const [sending, setSending] = useState(false);
@@ -23,7 +26,11 @@ export function ApprovalBar({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (blockers.length > 0 || sending) return;
+    if (sending) return;
+    if (blockers.length > 0) {
+      onBlocked();
+      return;
+    }
     const bad = validateReviewer(reviewer);
     if (bad) {
       setInvalid(bad);

@@ -39,7 +39,72 @@ export function blockerTargets(packet: CasePacket): BlockerTarget[] {
     if (!a.fieldKey) out.push({ text: a.message });
     else if (!out.some((b) => b.fieldKey === a.fieldKey)) out.push({ fieldKey: a.fieldKey, text: a.message });
   }
+  // El servidor manda: si no marca la hoja como lista, el cliente no la da por lista.
+  if (out.length === 0 && packet.status === "needs_review") out.push({ text: "El servidor aún no marca la hoja como lista para aprobar" });
   return out;
+}
+
+/** Avisos que no repiten un bloqueo ya listado en «Qué impide aprobar». */
+export function visibleAlerts(packet: CasePacket): CasePacket["alerts"] {
+  const targets = blockerTargets(packet);
+  return packet.alerts.filter((a) => {
+    if (a.severity !== "blocking" || a.resolved) return true;
+    return !targets.some((t) => t.text === a.message || (a.fieldKey !== undefined && t.fieldKey === a.fieldKey));
+  });
+}
+
+/** Texto de «sin propuestas elegibles», derivado de la evidencia rechazada. */
+export function sinOpcionesText(packet: CasePacket, field: FieldLedger): string {
+  const ev = rejectedCandidates(field)[0]?.evidence;
+  const cierre = "Corrige la fuente y reprocesa.";
+  if (!ev) return `Ninguna propuesta está verificada; no hay valor que elegir. ${cierre}`;
+  const nombre = sourceName(packet, ev.sourceId).replace(/\s*\([^()]*\)\s*$/, "");
+  const donde = ev.lineId ? `${nombre} (línea ${ev.lineId})` : nombre;
+  const nota = (ev.verificationNote ?? "la cita no pasó la verificación").replace(/\.\s*$/, "");
+  return `${donde}: ${nota}. ${cierre}`;
+}
+
+/** Compara folios sin distinguir mayúsculas. */
+export const sameFolio = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+export type Reciente = { personName: string; folio: string };
+export const MAX_RECIENTES = 5;
+
+/** Añade un expediente al frente de «Recientes»: sin duplicados (por folio) y con máximo 5. */
+export function addRecent(list: Reciente[], item: Reciente, max = MAX_RECIENTES): Reciente[] {
+  return [item, ...list.filter((r) => !sameFolio(r.folio, item.folio))].slice(0, max);
+}
+
+/** Lee la lista guardada ignorando lo que no tenga la forma esperada. */
+export function parseRecents(raw: string | null): Reciente[] {
+  try {
+    const v: unknown = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(v)) return [];
+    return v
+      .filter((r): r is Reciente => typeof r?.personName === "string" && typeof r?.folio === "string" && r.personName !== "" && r.folio !== "")
+      .slice(0, MAX_RECIENTES);
+  } catch {
+    return [];
+  }
+}
+
+/** Cifra de zoom del visor móvil: el recuadro entra entero (con 24 px de aire), entre 1× y 2×. */
+export function visorZoom(lienzoW: number, bboxW: number, naturalW: number, pad = 5): number {
+  if (lienzoW <= 0 || naturalW <= 0) return 2;
+  const recuadro = bboxW * (lienzoW / naturalW) + 2 * pad;
+  return Math.max(1, Math.min(2, lienzoW / (recuadro + 24)));
+}
+
+/** Formato de la fuente para personas («PNG+OCR» → «Imagen leída (OCR)»). */
+export function formatLabel(format: string): string {
+  if (format === "PNG+OCR") return "Imagen leída (OCR)";
+  if (format === "CSV") return "Tabla";
+  return format;
+}
+
+/** El sufijo «(borrador)» no aplica a una hoja aprobada. */
+export function titleForStatus(name: string, status: CasePacket["status"]): string {
+  return status === "approved" ? name.replace(/\(borrador\)/i, "(aprobada)") : name;
 }
 
 /** Qué hacer con un resultado de mutación que llegó tarde (otra búsqueda/preparación pasó entretanto). */
@@ -164,7 +229,7 @@ export function sourceName(packet: CasePacket, sourceId: string): string {
 }
 
 export function sourceFormat(packet: CasePacket, sourceId: string): string {
-  return packet.sources.find((s) => s.id === sourceId)?.format ?? "";
+  return formatLabel(packet.sources.find((s) => s.id === sourceId)?.format ?? "");
 }
 
 /** Separa «125.00 m²» en número y unidad. */
@@ -202,12 +267,12 @@ export function conflictParts(field: FieldLedger): { parts: { num: string; unit:
   if (vals.length === 0) return null;
   const split = vals.flatMap((v) => splitNumber(v) ?? []);
   if (split.length !== vals.length) return null;
+  // Unidad efectiva de cada propuesta: la suya o, si no la trae, la del rótulo.
   const labelUnit = unitFromLabel(field.label);
-  const units = new Set(split.map((p) => p.unit).filter((u) => u));
-  if (units.size > 1) {
-    return { parts: split.map((p) => ({ num: p.num, unit: p.unit || labelUnit })), sharedUnit: "" };
-  }
-  return { parts: split.map((p) => ({ num: p.num, unit: "" })), sharedUnit: [...units][0] ?? labelUnit };
+  const eff = split.map((p) => ({ num: p.num, unit: p.unit || labelUnit }));
+  const units = new Set(eff.map((p) => p.unit).filter((u) => u));
+  if (units.size > 1) return { parts: eff, sharedUnit: "" };
+  return { parts: eff.map((p) => ({ num: p.num, unit: "" })), sharedUnit: [...units][0] ?? "" };
 }
 
 /** Valor para mostrar en la fila del campo. */

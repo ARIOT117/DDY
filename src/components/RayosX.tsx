@@ -1,8 +1,8 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Candidate, CasePacket, FieldLedger, ReviewBody } from "@/types/contracts";
 import { scanUrl } from "@/lib/apiClient";
-import { STATUS, canReviewField, formatResolutionTime, rejectedCandidates, selectableCandidates, sourceFormat, sourceName, splitNumber, unitFromLabel, type MutationResult } from "./logic";
+import { STATUS, canReviewField, formatResolutionTime, rejectedCandidates, selectableCandidates, sinOpcionesText, sourceFormat, sourceName, splitNumber, unitFromLabel, type MutationResult } from "./logic";
 import { ReviewDialog } from "./ReviewDialog";
 import { ScanViewer } from "./ScanViewer";
 import { Valor } from "./Valor";
@@ -13,7 +13,7 @@ function Cifra({ value, numeric, fallbackUnit }: { value: string; numeric: boole
   return <div className="valor texto">{value}</div>;
 }
 
-function Evidencia({ c, packet, field, onScan }: { c: Candidate; packet: CasePacket; field: FieldLedger; onScan: (c: Candidate) => void }) {
+function Evidencia({ c, packet, field, onScan, onPick }: { c: Candidate; packet: CasePacket; field: FieldLedger; onScan: (c: Candidate) => void; onPick?: (c: Candidate) => void }) {
   const ev = c.evidence;
   const format = sourceFormat(packet, ev.sourceId);
   const isScan = ev.sourceKind === "scan";
@@ -39,9 +39,14 @@ function Evidencia({ c, packet, field, onScan }: { c: Candidate; packet: CasePac
         <p className="localizador mono"><span className="loc-code">{ev.locator}</span>{extra.length ? ` · ${extra.join(" · ")}` : ""}</p>
         {ev.verificationNote ? <p className="nota">{ev.verificationNote}</p> : null}
       </details>
-      <div>
+      <div className="acciones-evidencia">
         {isScan ? (
           <button type="button" className="enlace" onClick={() => onScan(c)}>Ver escritura →</button>
+        ) : null}
+        {onPick ? (
+          <button type="button" className="secundario" onClick={() => onPick(c)}>
+            Elegir este valor<span className="sr-only"> de {sourceName(packet, ev.sourceId)}</span>
+          </button>
         ) : null}
       </div>
     </article>
@@ -62,9 +67,10 @@ type Props = {
 
 export function RayosX({ packet, field, overlay, quiet, onClose, onReview, onReprocess }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
-  const panel = useRef<HTMLElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [scan, setScan] = useState<Candidate | null>(null);
+  const [preselect, setPreselect] = useState<string | null>(null);
   const key = field?.fieldKey ?? null;
 
   useEffect(() => {
@@ -76,6 +82,12 @@ export function RayosX({ packet, field, overlay, quiet, onClose, onReview, onRep
     setScan(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
+
+  // Al pasar a overlay (móvil) con el foco fuera del panel, el foco entra al panel.
+  useEffect(() => {
+    if (overlay && key && !panel.current?.contains(document.activeElement)) heading.current?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [overlay]);
 
   if (!field) {
     return (
@@ -91,16 +103,14 @@ export function RayosX({ packet, field, overlay, quiet, onClose, onReview, onRep
   const info = STATUS[field.status];
   const canReview = canReviewField(field, options);
   const cols = Math.min(Math.max(options.length, 1), 2);
+  const sinOpciones = options.length === 0 && (field.blocking || field.status === "unverified");
+  const pick = (c: Candidate) => {
+    setPreselect(c.id);
+    setReviewOpen(true);
+  };
 
-  return (
-    <aside
-      id="panel-rayosx"
-      ref={panel}
-      className="rayosx abierto"
-      role={overlay ? "dialog" : undefined}
-      aria-modal={overlay ? true : undefined}
-      aria-labelledby="rx-titulo"
-    >
+  const body: ReactNode = (
+    <>
       <div className="rayosx-top">
         <span className="meta">EVIDENCIA DEL CAMPO</span>
         <button type="button" className="cerrar" onClick={onClose}>Cerrar ×</button>
@@ -113,16 +123,18 @@ export function RayosX({ packet, field, overlay, quiet, onClose, onReview, onRep
 
       {options.length > 0 ? (
         <div className="cols" style={{ ["--n" as string]: cols }}>
-          {options.map((c) => <Evidencia key={c.id} c={c} packet={packet} field={field} onScan={setScan} />)}
+          {options.map((c) => <Evidencia key={c.id} c={c} packet={packet} field={field} onScan={setScan} onPick={canReview ? pick : undefined} />)}
         </div>
       ) : null}
 
-      {options.length === 0 && (field.blocking || field.status === "unverified") ? (
+      {sinOpciones ? (
         <div className="sin-opciones">
-          <p>Ningún candidato está verificado; no hay valor que elegir. Corrige la fuente y reprocesa.</p>
+          <p>{sinOpcionesText(packet, field)}</p>
           {onReprocess ? <button type="button" className="secundario" onClick={onReprocess}>Reprocesar</button> : null}
         </div>
       ) : null}
+
+      {options.length === 0 && rejected.length === 0 && !sinOpciones ? <p className="fino">No hay propuestas ni evidencia para este campo.</p> : null}
 
       {rejected.length > 0 ? (
         <section className="rechazadas" aria-label="Propuestas rechazadas">
@@ -141,7 +153,7 @@ export function RayosX({ packet, field, overlay, quiet, onClose, onReview, onRep
 
       {canReview ? (
         <div className="revisar">
-          <button type="button" className="primario" onClick={() => setReviewOpen(true)}>Revisar {field.label}</button>
+          <button type="button" className="primario" onClick={() => { setPreselect(null); setReviewOpen(true); }}>Revisar {field.label}</button>
           <p className="fino">La selección requiere nombre y motivo.{packet.status === "approved" ? " Cambiarla invalida la aprobación." : ""}</p>
         </div>
       ) : null}
@@ -151,6 +163,7 @@ export function RayosX({ packet, field, overlay, quiet, onClose, onReview, onRep
         packet={packet}
         field={field}
         open={reviewOpen}
+        initialCandidateId={preselect}
         onClose={() => setReviewOpen(false)}
         onSubmit={async (body) => {
           const r = await onReview(body);
@@ -159,6 +172,12 @@ export function RayosX({ packet, field, overlay, quiet, onClose, onReview, onRep
         }}
       />
       {scan ? <ScanViewer src={scanUrl(packet.caseId)} bbox={scan.evidence.bbox} quote={scan.evidence.quote} locator={scan.evidence.locator} onClose={() => setScan(null)} /> : null}
-    </aside>
+    </>
+  );
+
+  return overlay ? (
+    <div id="panel-rayosx" ref={panel} className="rayosx abierto" role="dialog" aria-modal="true" aria-labelledby="rx-titulo">{body}</div>
+  ) : (
+    <aside id="panel-rayosx" ref={panel} className="rayosx abierto" aria-labelledby="rx-titulo">{body}</aside>
   );
 }

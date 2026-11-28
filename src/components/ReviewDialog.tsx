@@ -5,17 +5,20 @@ import type { ApiClientError } from "@/lib/apiClient";
 import { displayValue, selectableCandidates, sourceName, validateReview, type MutationResult } from "./logic";
 import { readReviewer, saveReviewer } from "./reviewer";
 import { ErrorNotice } from "./ErrorNotice";
+import { MOBILE_QUERY } from "./media";
 
 type Props = {
   packet: CasePacket;
   field: FieldLedger;
   open: boolean;
+  /** Propuesta preseleccionada al abrir («Elegir este valor»). */
+  initialCandidateId?: string | null;
   onClose: () => void;
   onSubmit: (body: ReviewBody) => Promise<MutationResult>;
 };
 
 /** Se monta con key=fieldKey: al cambiar de campo se limpia lo escrito. */
-export function ReviewDialog({ packet, field, open, onClose, onSubmit }: Props) {
+export function ReviewDialog({ packet, field, open, initialCandidateId = null, onClose, onSubmit }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const foot = useRef<HTMLDivElement>(null);
   const options = selectableCandidates(field);
@@ -37,12 +40,22 @@ export function ReviewDialog({ packet, field, open, onClose, onSubmit }: Props) 
     if (!open && d.open) d.close();
   }, [open]);
 
+  // Al abrir se parte de la propuesta elegida (o de ninguna); al cerrar se olvida todo menos el nombre del revisor.
+  useEffect(() => {
+    setCandidateId(open && initialCandidateId ? initialCandidateId : "");
+    if (!open) {
+      setReason("");
+      setErrors({});
+      setErr(null);
+    }
+  }, [open, initialCandidateId]);
+
   // En móvil el teclado achica el viewport visual: el diálogo se ajusta a su alto.
   useEffect(() => {
     const d = ref.current;
     const vv = window.visualViewport;
     if (!open || !d || !vv) return;
-    const mq = window.matchMedia("(max-width: 800px)");
+    const mq = window.matchMedia(MOBILE_QUERY);
     const apply = () => {
       if (mq.matches) d.style.maxHeight = `${vv.height}px`;
       else d.style.removeProperty("max-height");
@@ -79,10 +92,6 @@ export function ReviewDialog({ packet, field, open, onClose, onSubmit }: Props) 
     setSending(false);
     if (result.kind === "ok") {
       saveReviewer(reviewer);
-      setCandidateId("");
-      setReason("");
-      setErrors({});
-      setErr(null);
       return;
     }
     // El aviso (revisión obsoleta o decisión descartada) vive en la hoja, no en el diálogo.
@@ -94,7 +103,15 @@ export function ReviewDialog({ packet, field, open, onClose, onSubmit }: Props) 
   }
 
   return (
-    <dialog ref={ref} aria-labelledby={`rev-titulo-${k}`} onClose={onClose}>
+    <dialog
+      ref={ref}
+      aria-labelledby={`rev-titulo-${k}`}
+      onClose={onClose}
+      onCancel={(e) => {
+        // Durante el envío no se puede cerrar (ni con Esc).
+        if (sending) e.preventDefault();
+      }}
+    >
       <form
         onSubmit={submit}
         noValidate
@@ -111,21 +128,25 @@ export function ReviewDialog({ packet, field, open, onClose, onSubmit }: Props) 
         <fieldset disabled={sending} aria-describedby={errors.candidate ? `rev-err-cand-${k}` : undefined}>
           <legend>Valor para el borrador</legend>
           {options.map((c, i) => (
-            <label key={c.id} className="opcion">
-              <input
-                ref={i === 0 ? firstRadio : undefined}
-                type="radio"
-                name="candidato"
-                value={c.id}
-                checked={candidateId === c.id}
-                onChange={() => {
-                  if (c.id !== candidateId) setErr(null);
-                  setCandidateId(c.id);
-                  setErrors((x) => ({ ...x, candidate: undefined }));
-                }}
-              />
-              {displayValue(field, c.value)} · {sourceName(packet, c.evidence.sourceId)}
-            </label>
+            <div key={c.id} className="opcion-grupo">
+              <label className="opcion">
+                <input
+                  ref={i === 0 ? firstRadio : undefined}
+                  type="radio"
+                  name="candidato"
+                  value={c.id}
+                  checked={candidateId === c.id}
+                  aria-describedby={`rev-cita-${k}-${i}`}
+                  onChange={() => {
+                    if (c.id !== candidateId) setErr(null);
+                    setCandidateId(c.id);
+                    setErrors((x) => ({ ...x, candidate: undefined }));
+                  }}
+                />
+                {displayValue(field, c.value)} · {sourceName(packet, c.evidence.sourceId)}
+              </label>
+              <p className="opcion-cita" id={`rev-cita-${k}-${i}`}>«{c.evidence.quote}»</p>
+            </div>
           ))}
           {errors.candidate ? <p className="campo-error" id={`rev-err-cand-${k}`}>{errors.candidate}</p> : null}
         </fieldset>
@@ -163,7 +184,10 @@ export function ReviewDialog({ packet, field, open, onClose, onSubmit }: Props) 
               <p className="meta">Se guardará en {field.label}</p>
               <p className={field.kind === "number" ? "resumen-valor" : "resumen-valor texto"}>{displayValue(field, chosen.value)}</p>
               <p className="resumen-fuente">{sourceName(packet, chosen.evidence.sourceId)}</p>
-              <p className="localizador mono">{chosen.evidence.locator}</p>
+              <details className="ubicacion">
+                <summary>Ubicación exacta</summary>
+                <p className="localizador mono">{chosen.evidence.locator}</p>
+              </details>
             </>
           ) : (
             <p className="resumen-vacio">Elige un valor para ver qué se guardará</p>
@@ -171,7 +195,7 @@ export function ReviewDialog({ packet, field, open, onClose, onSubmit }: Props) 
         </div>
         {err ? <ErrorNotice error={err} /> : null}
         <div className="acciones pie-dialogo" ref={foot}>
-          <button type="button" className="secundario" onClick={onClose}>Cancelar</button>
+          <button type="button" className="secundario" onClick={onClose} disabled={sending}>Cancelar</button>
           <button type="submit" className="primario" disabled={sending}>{sending ? "Guardando…" : "Confirmar selección"}</button>
         </div>
       </form>
