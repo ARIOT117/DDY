@@ -3,8 +3,11 @@ import type { CasePacket } from "@/types/contracts";
 export function PreparationInfo({ packet }: { packet: CasePacket }) {
   const { siExecution: si, ocrExecution: ocr } = packet;
   return (
-    <details className="preparacion" open>
-      <summary>Datos de la preparación</summary>
+    <section className="preparacion" aria-label="Preparación del expediente">
+      <p className="modos"><strong>SI</strong> <code>{si.mode}</code> · <strong>OCR</strong> <code>{ocr.mode}</code></p>
+      <p className="fino">{si.note}</p>
+      <details>
+      <summary>Consultar fuentes y ejecución</summary>
       <ul className="fuentes">
         {packet.sources.map((s) => (
           <li key={s.id}>
@@ -19,8 +22,7 @@ export function PreparationInfo({ packet }: { packet: CasePacket }) {
         <strong>SI:</strong> <code>{si.mode}</code> · {si.responseStatus}
         {si.modelName ? ` · ${si.modelName}` : ""}
         {si.latencyMs !== undefined ? ` · ${si.latencyMs} ms` : ""}
-        <br />
-        <span className="fino">{si.note}</span>
+
       </p>
       <p>
         <strong>OCR:</strong> <code>{ocr.mode}</code> · {ocr.engine}
@@ -30,6 +32,7 @@ export function PreparationInfo({ packet }: { packet: CasePacket }) {
         <br />
         <span className="fino">{ocr.note}</span>
       </p>
-    </details>
+      </details>
+    </section>
   );
 }

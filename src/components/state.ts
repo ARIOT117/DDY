@@ -48,6 +48,7 @@ export function reducer(s: State, a: Action): State {
     case "prepare_ok":
       return { ...s, preparing: false, packet: a.packet, activeKey: null, error: null, notice: null };
     case "prepare_fail":
+      if (a.error.code === "NOT_FOUND") return { ...initialState, error: a.error };
       return { ...s, preparing: false, error: a.error };
     case "packet": {
       const stillThere = s.activeKey && a.packet.fields.some((f) => f.fieldKey === s.activeKey);

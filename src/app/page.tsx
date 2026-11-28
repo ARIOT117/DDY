@@ -124,7 +124,11 @@ export default function Home() {
 
   // Mutaciones: devuelven el error (o null) para que el componente lo muestre junto al control.
   const guard = (err: ApiClientError): ApiClientError => {
-    if (err.code === "STALE_REVISION") dispatch({ type: "error", error: display(err) });
+    if (err.code === "NOT_FOUND") dispatch({ type: "prepare_fail", error: display(err) });
+    if (err.code === "STALE_REVISION") {
+      closeField();
+      dispatch({ type: "error", error: display(err) });
+    }
     return err;
   };
 
@@ -165,7 +169,7 @@ export default function Home() {
     const tok = prepTok.current;
     try {
       const { blob, filename } = await exportCase(cur.caseId, cur.revisionId);
-      downloadBlob(blob, filename);
+      if (tok === prepTok.current) downloadBlob(blob, filename);
       return null;
     } catch (e) {
       if (tok !== prepTok.current) return null;
