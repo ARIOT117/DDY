@@ -58,3 +58,31 @@ La cadena es automática y siempre queda rotulada en la hoja y en el Word:
 ## 6. Reinicio
 
 El estado vive en `.traza-state/` (fuera de Git). Reiniciar `npm start` conserva decisiones y aprobaciones; los rótulos de SI/OCR describen la preparación en que se generó esa revisión. Para empezar de cero: `scripts/demo.sh reset`.
+
+## 7. Despliegue en Railway (sin localhost)
+
+La imagen (`Dockerfile`) trae Node y Tesseract en español; `railway.json` le dice a Railway que la use y que revise la salud en `/api/cases`. Cada push a `main` redespliega solo.
+
+**Una sola vez, en railway.com** (lo hace quien tenga acceso al repo `ARIOT117/DDY` en GitHub):
+
+1. *New Project → Deploy from GitHub repo →* `ARIOT117/DDY`, rama `main`.
+2. *Variables* del servicio (las secretas se pegan ahí, nunca en el repo):
+   - `SI_PROVIDER=cloud`
+   - `SI_CLOUD_MODEL=` el mismo valor que en tu `.env.local`
+   - `SI_API_KEY=` la clave del proveedor (secreta)
+   - `TRAZA_RESET_TOKEN=` el mismo valor que en tu `.env.local` (secreto, para reiniciar)
+   - Opcionales: `TRAZA_PREPARE_LIMIT` (por IP cada 10 min, 20 por defecto) y `TRAZA_PREPARE_GLOBAL_LIMIT` (por hora, 200 por defecto).
+3. *Settings → Volumes → New Volume* con *Mount Path* `/app/.traza-state`. Sin volumen, cada redespliegue borra revisiones y aprobaciones.
+4. *Settings → Networking → Generate Domain* para obtener la URL pública.
+5. Deja una sola réplica: el límite por IP y el candado de revisiones viven en memoria de una instancia.
+
+En el despliegue no hay Ollama: si la nube falla, la cadena es nube → reglas, y la hoja lo rotula igual.
+
+**Antes de presentar**, desde tu computadora:
+
+```bash
+scripts/demo.sh reset https://TU-URL.up.railway.app    # usa TRAZA_RESET_TOKEN de .env.local
+scripts/demo.sh check https://TU-URL.up.railway.app
+```
+
+**Probar la imagen en local** (opcional): `docker build -t traza . && docker run -p 3000:3000 --env-file .env.local -v traza-state:/app/.traza-state traza`.

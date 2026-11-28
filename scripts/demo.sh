@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # TRAZA — utilidades de demo. Uso: scripts/demo.sh {check|warm|reset} [url]
+# Con una URL desplegada: check revisa solo la API; reset usa TRAZA_RESET_TOKEN (variable de entorno o .env.local).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 URL="${2:-http://localhost:3000}"
@@ -10,6 +11,8 @@ FAIL=0
 
 case "${1:-}" in
   check)
+    case "$URL" in http://localhost*|http://127.0.0.1*) LOCAL=1 ;; *) LOCAL=0 ;; esac
+    if [ "$LOCAL" = 1 ]; then
     echo "Entorno"
     tesseract --list-langs 2>/dev/null | grep -qx spa && ok "Tesseract con español (spa)" || bad "Falta Tesseract o el idioma spa (OCR caerá a cached o la escritura fallará)"
     PROVIDER="$(grep -E '^SI_PROVIDER=' .env.local 2>/dev/null | cut -d= -f2-)"
@@ -24,6 +27,7 @@ case "${1:-}" in
     if curl -sf -m 3 http://localhost:11434/api/tags | grep -q "\"$MODEL\""; then ok "Ollama responde y tiene $MODEL"
     elif [ "$PROVIDER" = cloud ]; then echo "  · Ollama no responde: si la nube falla, se usarán reglas deterministas"
     else bad "Ollama no responde o no tiene $MODEL"; fi
+    fi
     echo "API ($URL)"
     curl -sf -m 5 "$URL/api/cases?name=Mar%C3%ADa%20Elena%20Torres&folio=EXP-2026-001" | grep -q '"caseId":"EXP-2026-001"' && ok "búsqueda expediente A" || bad "búsqueda expediente A (¿está corriendo TRAZA en $URL?)"
     curl -sf -m 5 "$URL/api/cases?name=Carlos%20Mendoza%20Ruiz&folio=EXP-2026-002" | grep -q '"caseId":"EXP-2026-002"' && ok "búsqueda expediente B" || bad "búsqueda expediente B"
@@ -37,9 +41,17 @@ case "${1:-}" in
       && ok "modelo $MODEL cargado (2 h)" || { bad "no se pudo cargar $MODEL en Ollama"; exit 1; }
     ;;
   reset)
-    # Borra solo el estado local de los expedientes (decisiones, aprobaciones, historial). No toca fixtures ni Git.
-    rm -rf .traza-state/cases && ok "expedientes reiniciados (.traza-state/cases borrado)"
-    git diff --quiet -- fixtures/ || echo "  · Ojo: hay cambios sin commit en fixtures/ (p. ej. la prueba 120→122). Para volver: git restore fixtures/"
+    if [ -n "${2:-}" ]; then
+      # Despliegue: pide al servidor que borre su estado. El token nunca se imprime.
+      TOKEN="${TRAZA_RESET_TOKEN:-$(grep -E '^TRAZA_RESET_TOKEN=' .env.local 2>/dev/null | cut -d= -f2-)}"
+      [ -n "$TOKEN" ] || { bad "falta TRAZA_RESET_TOKEN (variable de entorno o .env.local)"; exit 1; }
+      CODE="$(curl -s -o /dev/null -w '%{http_code}' -m 15 -X POST -H "x-traza-reset-token: $TOKEN" "$URL/api/admin/reset")"
+      [ "$CODE" = 200 ] && ok "expedientes reiniciados en $URL" || { bad "reinicio rechazado ($CODE): revisa el token en la plataforma"; exit 1; }
+    else
+      # Local: borra solo el estado de los expedientes. No toca fixtures ni Git.
+      rm -rf .traza-state/cases && ok "expedientes reiniciados (.traza-state/cases borrado)"
+      git diff --quiet -- fixtures/ || echo "  · Ojo: hay cambios sin commit en fixtures/ (p. ej. la prueba 120→122). Para volver: git restore fixtures/"
+    fi
     ;;
   *) echo "Uso: scripts/demo.sh {check|warm|reset} [url]"; exit 2 ;;
 esac

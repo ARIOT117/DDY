@@ -308,6 +308,7 @@ export const ApiErrorCodeSchema = z.enum([
   "NOT_APPROVED", // 409
   "CONFIRM_REQUIRED", // 409: prepare sin force sobre trabajo del revisor
   "INVALID_CANDIDATE", // 422: candidato inexistente, de otro campo o sin respaldo
+  "RATE_LIMITED", // 429: demasiadas preparaciones (protege la clave del proveedor de SI)
   "INTERNAL", // 500
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;

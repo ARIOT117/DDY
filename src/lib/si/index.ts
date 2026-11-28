@@ -38,8 +38,13 @@ interface Attempt {
 
 const timeout = () => AbortSignal.timeout(Number(process.env.SI_TIMEOUT_MS ?? 45_000));
 const documentOf = (records: SourceRecord[]) => `<ocr_document>\n${records.map((r) => `${r.lineId}: ${r.cells.text?.value ?? ""}`).join("\n")}\n</ocr_document>`;
+/** Código de red sin datos sensibles (p. ej. ECONNRESET), para poder diagnosticar desde la nota. */
+const netCode = (e: unknown) => {
+  const cause = e instanceof Error ? (e.cause as { code?: unknown } | undefined) : undefined;
+  return typeof cause?.code === "string" && /^[A-Z_]{3,30}$/.test(cause.code) ? ` ${cause.code}` : "";
+};
 const reasonOf = (e: unknown) =>
-  e instanceof SiFail ? e.message : e instanceof Error && e.name === "TimeoutError" ? "tiempo agotado" : "proveedor no disponible";
+  e instanceof SiFail ? e.message : e instanceof Error && e.name === "TimeoutError" ? "tiempo agotado" : `proveedor no disponible${netCode(e)}`;
 
 /** JSON Schema de la respuesta: solo campos de la escritura y solo líneas que existen. */
 const schemaFor = (lineIds: string[]) => ({
@@ -76,7 +81,20 @@ async function askCloud(records: SourceRecord[]): Promise<Attempt> {
   const key = process.env.SI_API_KEY?.trim();
   const model = process.env.SI_CLOUD_MODEL?.trim();
   if (!key || !model) throw new SiFail("falta SI_API_KEY o SI_CLOUD_MODEL");
-  const res = await fetch(process.env.SI_CLOUD_URL ?? "https://api.anthropic.com/v1/messages", {
+  // Un reintento ante fallos pasajeros (red, 429, 5xx); un error de la petición (4xx) no se repite.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const res = await callCloud(key, model, records);
+      if (res.ok || attempt >= 2 || !(res.status === 429 || res.status >= 500)) return await readCloud(res, model);
+    } catch (e) {
+      if (attempt >= 2 || e instanceof SiFail || (e instanceof Error && e.name === "TimeoutError")) throw e;
+    }
+    await new Promise((r) => setTimeout(r, 400));
+  }
+}
+
+function callCloud(key: string, model: string, records: SourceRecord[]): Promise<Response> {
+  return fetch(process.env.SI_CLOUD_URL ?? "https://api.anthropic.com/v1/messages", {
     method: "POST",
     signal: timeout(),
     headers: {
@@ -97,6 +115,9 @@ async function askCloud(records: SourceRecord[]): Promise<Attempt> {
       fallbacks: "default", // si el modelo declina, el proveedor reintenta con otro modelo en la misma llamada
     }),
   });
+}
+
+async function readCloud(res: Response, model: string): Promise<Attempt> {
   if (!res.ok) throw new SiFail(`HTTP ${res.status}`);
   const body = (await res.json()) as { model?: string; stop_reason?: string; content?: { type: string; text?: string }[] };
   if (body.stop_reason === "refusal") throw new SiFail("el proveedor declinó la solicitud");

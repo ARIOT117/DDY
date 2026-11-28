@@ -40,6 +40,7 @@ const FALLBACK_MESSAGES: Record<ClientErrorCode, string> = {
   NOT_APPROVED: "La revisión vigente no está aprobada; no se puede descargar.",
   CONFIRM_REQUIRED: "Este expediente ya tiene trabajo del revisor. Confirma antes de reprocesar.",
   INVALID_CANDIDATE: "La propuesta elegida no se puede usar para este campo.",
+  RATE_LIMITED: "Se alcanzó el límite de preparaciones. Espera unos minutos e intenta de nuevo.",
   INTERNAL: "Ocurrió un error inesperado en el servidor. Intenta de nuevo.",
   NETWORK: "No hay conexión con el servidor de TRAZA. Revisa que esté en ejecución e intenta de nuevo.",
   INVALID_RESPONSE: "El servidor respondió con un formato inesperado. Intenta de nuevo o avisa al equipo técnico.",
