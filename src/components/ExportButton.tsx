@@ -25,7 +25,7 @@ export function ExportButton({ packet, onExport }: { packet: CasePacket; onExpor
       >
         {busy ? "Descargando…" : "Descargar Word"}
       </button>
-      {err ? <ErrorNotice error={{ code: err.code, message: err.message }} /> : null}
+      {err ? <ErrorNotice error={err} /> : null}
     </section>
   );
 }

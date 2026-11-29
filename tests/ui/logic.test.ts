@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CasePacketSchema, CaseSearchResponseSchema, ApiErrorSchema } from "@/types/contracts";
 import {
-  approvalBlockers, rejectedCandidates, scaleBBox, selectableCandidates, statusInfo, validateReview, formatValue, sourceName,
+  blockerTargets, rejectedCandidates, scaleBBox, selectableCandidates, STATUS, validateReview, formatValue, sourceName,
 } from "@/components/logic";
 
 const load = (n: string) => JSON.parse(readFileSync(join(__dirname, "fixtures", n), "utf8"));
@@ -19,15 +19,15 @@ describe("snapshots reales", () => {
   });
 });
 
-describe("approvalBlockers", () => {
+describe("blockerTargets (texto)", () => {
   it("Carlos: falta folio registral", () => {
-    expect(approvalBlockers(p2)).toContain("Falta el folio registral para aprobar");
+    expect(blockerTargets(p2).map((b) => b.text)).toContain("Falta el folio registral para aprobar");
   });
   it("María Elena: menciona la superficie", () => {
-    expect(approvalBlockers(p1).join(" ")).toMatch(/superficie/i);
+    expect(blockerTargets(p1).map((b) => b.text).join(" ")).toMatch(/superficie/i);
   });
   it("aprobado: vacío", () => {
-    expect(approvalBlockers(ap)).toEqual([]);
+    expect(blockerTargets(ap)).toEqual([]);
   });
 });
 
@@ -59,9 +59,9 @@ describe("helpers", () => {
     expect(scaleBBox({ x: 100, y: 200, w: 400, h: 20 }, 1000, 1000, 500, 250)).toEqual({ left: 50, top: 50, width: 200, height: 5 });
     expect(scaleBBox({ x: 1, y: 1, w: 1, h: 1 }, 0, 0, 10, 10).width).toBe(0);
   });
-  it("statusInfo siempre trae texto y símbolo", () => {
-    expect(statusInfo("conflict")).toEqual({ label: "Conflicto", symbol: "△", tone: "ambar" });
-    expect(statusInfo("human_selected").tone).toBe("pino");
+  it("STATUS trae texto y símbolo", () => {
+    expect(STATUS.conflict).toMatchObject({ label: "Conflicto", symbol: "△", tone: "ambar" });
+    expect(STATUS.human_selected.tone).toBe("pino");
   });
   it("sourceName cae al id si no existe", () => {
     expect(sourceName(p1, "nope")).toBe("nope");

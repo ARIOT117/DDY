@@ -1,18 +1,7 @@
 "use client";
-import { useCallback, useEffect, useReducer, useRef, useSyncExternalStore } from "react";
-import type { CaseSummary, CasePacket, ReviewBody } from "@/types/contracts";
-import {
-  ApiClientError,
-  USE_MOCK,
-  approveCase,
-  downloadBlob,
-  exportCase,
-  isAbortError,
-  messageFor,
-  prepareCase,
-  reviewField,
-  searchCases,
-} from "@/lib/apiClient";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { CaseSummary } from "@/types/contracts";
+import { USE_MOCK } from "@/lib/apiClient";
 import { Header } from "@/components/Header";
 import { SearchPanel } from "@/components/SearchPanel";
 import { HojaViva } from "@/components/HojaViva";
@@ -21,197 +10,254 @@ import { ApprovalBar } from "@/components/ApprovalBar";
 import { ExportButton } from "@/components/ExportButton";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { ReprocessDialog } from "@/components/ReprocessDialog";
-import { initialState, reducer, type DisplayError } from "@/components/state";
-import { useState } from "react";
-
-const MOBILE_QUERY = "(max-width: 800px)";
-function useIsMobile(): boolean {
-  return useSyncExternalStore(
-    (cb) => {
-      const mq = window.matchMedia(MOBILE_QUERY);
-      mq.addEventListener("change", cb);
-      return () => mq.removeEventListener("change", cb);
-    },
-    () => window.matchMedia(MOBILE_QUERY).matches,
-    () => false,
-  );
-}
-
-function toError(e: unknown): ApiClientError {
-  if (e instanceof ApiClientError) return e;
-  return new ApiClientError("INTERNAL", 0, messageFor(e));
-}
-const display = (e: ApiClientError): DisplayError => ({ code: e.code, message: e.message });
+import { isLiso, useExpediente } from "@/components/useExpediente";
+import { MOBILE_QUERY, prefersReduced, useIsMobile } from "@/components/media";
+import { adjacentFieldKey, caseUrl, homeUrl, readCaseUrl, sameFolio, type Reciente } from "@/components/logic";
+import { readRecientes, saveReciente } from "@/components/recientes";
 
 export default function Home() {
-  const [state, dispatch] = useReducer(reducer, initialState);
   const [confirmReprocess, setConfirmReprocess] = useState<CaseSummary | null>(null);
+  const [liso, setLiso] = useState(false);
+  const [recientes, setRecientes] = useState<Reciente[]>([]);
+  const [vacio, setVacio] = useState<string | null>(null);
   const isMobile = useIsMobile();
+  const scrollRef = useRef<number | null>(null);
+  const returnFocus = useRef<{ key: string; y: number | null } | null>(null);
+  const focusTarget = useRef<"pend" | "export" | null>(null);
+  const urlCase = useRef<string | null>(null);
 
-  const searchTok = useRef(0);
-  const prepTok = useRef(0);
-  const preparingRef = useRef(false);
-  const abortRef = useRef<AbortController | null>(null);
-  const stateRef = useRef(state);
-  useEffect(() => {
-    stateRef.current = state;
-  }, [state]);
+  const { state, open, close, query, setQuery, flashKey, staleSeq, onSearch, prepare, cancelPrepare, reload, onReview, onApprove, onExport } = useExpediente({
+    onOpen: (key, o) => openField(key, o),
+    onReloadOpen: (key) => {
+      returnFocus.current = { key, y: scrollRef.current };
+      scrollRef.current = null;
+    },
+    onStale: () => {
+      // El aviso (con foco) vive en la hoja: el foco no vuelve al campo.
+      scrollRef.current = null;
+      returnFocus.current = null;
+    },
+    onFocus: (t) => {
+      focusTarget.current = t;
+    },
+  });
 
   const { packet, activeKey } = state;
   const activeField = packet?.fields.find((f) => f.fieldKey === activeKey) ?? null;
   const overlayOpen = isMobile && activeField !== null;
-
-  // Búsqueda
-  const onSearch = useCallback(async (name: string, folio: string) => {
-    abortRef.current?.abort();
-    const ctrl = new AbortController();
-    abortRef.current = ctrl;
-    const tok = ++searchTok.current;
-    ++prepTok.current;
-    preparingRef.current = false;
-    dispatch({ type: "search_start" });
-    try {
-      const res = await searchCases(name, folio, { signal: ctrl.signal });
-      if (tok !== searchTok.current) return;
-      dispatch({ type: "search_ok", cases: res.cases });
-    } catch (e) {
-      if (tok !== searchTok.current || isAbortError(e)) return;
-      const err = toError(e);
-      if (err.code === "NOT_FOUND" || err.code === "IDENTITY_MISMATCH") dispatch({ type: "search_ok", cases: [] });
-      else dispatch({ type: "search_fail", error: display(err) });
-    }
-  }, []);
-
-  // Preparación
-  const runPrepare = useCallback(async (caseId: string, personName: string, folio: string, force: boolean) => {
-    if (preparingRef.current) return;
-    preparingRef.current = true;
-    const tok = ++prepTok.current;
-    dispatch({ type: "prepare_start" });
-    try {
-      const p = await prepareCase(caseId, force ? { personName, folio, force: true } : { personName, folio });
-      if (tok !== prepTok.current) return;
-      dispatch({ type: "prepare_ok", packet: p });
-    } catch (e) {
-      if (tok !== prepTok.current) return;
-      dispatch({ type: "prepare_fail", error: display(toError(e)) });
-    } finally {
-      if (tok === prepTok.current) preparingRef.current = false;
-    }
-  }, []);
-
-  const onPrepare = (c: CaseSummary) => runPrepare(c.caseId, c.personName, c.folio, false);
-  const onReload = useCallback(() => {
-    const p = stateRef.current.packet;
-    if (p) void runPrepare(p.caseId, p.personName, p.folio, false);
-  }, [runPrepare]);
-
-  // Rayos X: abrir/cerrar con retorno de foco
-  const closeField = useCallback(() => {
-    const key = stateRef.current.activeKey;
-    dispatch({ type: "close" });
-    if (key) setTimeout(() => document.getElementById(`campo-${key}`)?.focus(), 0);
-  }, []);
+  const portada = packet === null && !state.opened;
+  const home = homeUrl(liso);
+  const caseId = packet?.caseId ?? null;
+  const folio = packet?.folio ?? null;
+  const revisionId = packet?.revisionId ?? null;
 
   useEffect(() => {
+    setLiso(isLiso());
+    setRecientes(readRecientes());
+  }, []);
+
+  // «Recientes»: cada expediente abierto pasa al frente de la lista.
+  useEffect(() => {
+    if (packet) setRecientes(saveReciente({ personName: packet.personName, folio: packet.folio }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [caseId]);
+
+  // Rayos X: abrir/cerrar con retorno de foco y de posición
+  const openField = useCallback((key: string, o?: { keepScroll?: boolean; quiet?: boolean }) => {
+    if (activeKey === null) scrollRef.current = o?.keepScroll ? null : window.scrollY;
+    open(key, { quiet: o?.quiet === true });
+  }, [activeKey, open]);
+
+  const closeField = useCallback(() => {
     if (!activeKey) return;
+    returnFocus.current = { key: activeKey, y: scrollRef.current };
+    scrollRef.current = null;
+    close();
+  }, [activeKey, close]);
+
+  // El foco vuelve al campo cuando el panel ya se cerró (y el resto dejó de estar inert).
+  useEffect(() => {
+    if (activeKey !== null || state.preparing) return;
+    const r = returnFocus.current;
+    if (!r) return;
+    returnFocus.current = null;
+    document.getElementById(`campo-${r.key}`)?.focus({ preventScroll: true });
+    if (r.y !== null) {
+      const y = r.y;
+      requestAnimationFrame(() => window.scrollTo({ top: y, behavior: "instant" }));
+    }
+  }, [activeKey, state.preparing]);
+
+  // Otra revisión: lo que se guardó del campo anterior ya no vale (con un campo abierto se conserva).
+  useEffect(() => {
+    if (activeKey === null) {
+      scrollRef.current = null;
+      returnFocus.current = null;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revisionId]);
+
+  const focusPend = useCallback(() => {
+    const el = document.getElementById("pend-titulo");
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: "nearest", behavior: prefersReduced() ? "auto" : "smooth" });
+  }, []);
+
+  // Tras recargar, reprocesar o aprobar: el foco no se pierde en <body>.
+  useEffect(() => {
+    const t = focusTarget.current;
+    if (!t || state.preparing || !packet) return;
+    focusTarget.current = null;
+    const boton = t === "export" ? document.querySelector<HTMLElement>(".descarga button") : null;
+    if (!boton) return focusPend();
+    boton.focus({ preventScroll: true });
+    boton.scrollIntoView({ block: "center", behavior: prefersReduced() ? "auto" : "smooth" });
+  }, [state.preparing, packet, focusPend]);
+
+  const goTo = useCallback((key: string) => {
+    const el = document.getElementById(`campo-${key}`);
+    const instant = prefersReduced() || window.matchMedia(MOBILE_QUERY).matches;
+    el?.scrollIntoView({ behavior: instant ? "auto" : "smooth", block: "nearest" });
+    openField(key, { keepScroll: true });
+  }, [openField]);
+
+  const goApprove = useCallback(() => {
+    const el = document.getElementById("aprobacion");
+    el?.scrollIntoView({ behavior: prefersReduced() ? "auto" : "smooth", block: "center" });
+    document.getElementById("aprob-revisor")?.focus({ preventScroll: true });
+  }, []);
+
+  // Historial: cambiar de expediente añade una entrada (Atrás vuelve al anterior); cambiar de campo la reemplaza.
+  const url = caseId && folio && packet ? caseUrl(packet.personName, packet.folio, activeKey, liso) : home;
+  useEffect(() => {
+    if (!caseId || !folio) {
+      // Si la hoja salió de pantalla (p. ej. una búsqueda desde ella), la URL del expediente anterior no debe sobrevivir.
+      if (urlCase.current !== null) window.history.replaceState(null, "", home);
+      urlCase.current = null;
+      return;
+    }
+    const cur = window.location.pathname + window.location.search + window.location.hash;
+    const loc = readCaseUrl(window.location.search, window.location.hash);
+    const cambio = urlCase.current !== caseId;
+    if (cambio && !(loc.folio && sameFolio(loc.folio, folio))) window.history.pushState(null, "", url);
+    else if (cur !== url) window.history.replaceState(null, "", url);
+    urlCase.current = caseId;
+  }, [url, caseId, folio, home]);
+
+  // Teclado: Esc cierra Rayos X; «]» y «[» pasan al campo siguiente / anterior (solo desde la hoja, Rayos X o el fondo).
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !document.querySelector("dialog[open]")) closeField();
+      // AltGr llega como ctrl+alt a la vez: solo se descarta meta o exactamente uno de los dos.
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey !== e.altKey) return;
+      if (document.querySelector("dialog[open]")) return;
+      if (e.key === "Escape") {
+        if (activeKey) closeField();
+        return;
+      }
+      if (e.key !== "]" && e.key !== "[") return;
+      const t = e.target instanceof HTMLElement ? e.target : null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      const enZona = !t || t === document.body || t === document.documentElement || t.closest(".hoja, #panel-rayosx") !== null;
+      if (!enZona || t?.closest("#aprobacion")) return;
+      if (!packet) return;
+      const next = adjacentFieldKey(packet.fields.map((f) => f.fieldKey), activeKey, e.key === "]" ? 1 : -1);
+      if (next) {
+        e.preventDefault();
+        goTo(next);
+      }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [activeKey, closeField]);
-
-  // Mutaciones: devuelven el error (o null) para que el componente lo muestre junto al control.
-  const guard = (err: ApiClientError): ApiClientError => {
-    if (err.code === "NOT_FOUND") dispatch({ type: "prepare_fail", error: display(err) });
-    if (err.code === "STALE_REVISION") {
-      closeField();
-      dispatch({ type: "error", error: display(err) });
-    }
-    return err;
-  };
-
-  const onReview = async (body: ReviewBody): Promise<ApiClientError | null> => {
-    const cur = stateRef.current.packet;
-    if (!cur) return null;
-    const tok = prepTok.current;
-    try {
-      const p = await reviewField(cur.caseId, body);
-      if (tok !== prepTok.current) return null;
-      const f = p.fields.find((x) => x.fieldKey === body.fieldKey);
-      dispatch({ type: "packet", packet: p, notice: `Guardado: ${f?.selectedValue ?? "—"} · ${body.reviewer} · ${body.reason}` });
-      return null;
-    } catch (e) {
-      if (tok !== prepTok.current) return null;
-      return guard(toError(e));
-    }
-  };
-
-  const onApprove = async (reviewer: string): Promise<ApiClientError | null> => {
-    const cur = stateRef.current.packet;
-    if (!cur) return null;
-    const tok = prepTok.current;
-    try {
-      const p: CasePacket = await approveCase(cur.caseId, { revisionId: cur.revisionId, reviewer });
-      if (tok !== prepTok.current) return null;
-      dispatch({ type: "packet", packet: p, notice: `Aprobada por ${reviewer}.` });
-      return null;
-    } catch (e) {
-      if (tok !== prepTok.current) return null;
-      return guard(toError(e));
-    }
-  };
-
-  const onExport = async (): Promise<ApiClientError | null> => {
-    const cur = stateRef.current.packet;
-    if (!cur || cur.status !== "approved") return null;
-    const tok = prepTok.current;
-    try {
-      const { blob, filename } = await exportCase(cur.caseId, cur.revisionId);
-      if (tok === prepTok.current) downloadBlob(blob, filename);
-      return null;
-    } catch (e) {
-      if (tok !== prepTok.current) return null;
-      return guard(toError(e));
-    }
-  };
+  }, [activeKey, closeField, goTo, packet]);
 
   const preparedCaseId = packet?.caseId ?? null;
+  const stale = packet !== null && state.staleRevisionId === packet.revisionId;
+  const reprocessCurrent = () => {
+    if (!packet) return;
+    const c = state.matches.find((m) => m.caseId === packet.caseId);
+    setConfirmReprocess(c ?? { caseId: packet.caseId, personName: packet.personName, folio: packet.folio, templateName: packet.templateName });
+  };
+
+  // Desde la hoja, una sola coincidencia con el folio exacto se prepara directamente (sin force).
+  const search = useCallback(async (name: string, folioQ: string) => {
+    const cases = await onSearch(name, folioQ);
+    if (portada || cases?.length !== 1) return;
+    const c = cases[0];
+    if (sameFolio(c.folio, folioQ) && c.caseId !== preparedCaseId) void prepare(c, { autoOpen: true });
+  }, [onSearch, portada, prepare, preparedCaseId]);
+
+  // Una sola región viva persistente anuncia lo que aparece ya con texto. La aprobación la dice el banner.
+  const aprobada = state.notice?.startsWith("Aprobada por") ?? false;
+  const anuncio = (aprobada ? null : state.notice) ?? state.aviso ?? (state.preparing ? "Preparando el expediente…" : vacio);
+  const anuncioVisible = state.notice !== null && !aprobada;
 
   return (
     <>
-      <div inert={overlayOpen}>
-        <Header mock={USE_MOCK} />
+      <div className="cabecera-env" inert={overlayOpen}>
+        <Header mock={USE_MOCK} compact={!portada} homeHref={home} />
       </div>
-      <main className="principal">
+      <main className={portada ? "principal portada-main" : "principal"}>
+        {!portada && !packet ? <h1 className="sr-only">Buscar expediente</h1> : null}
         <div inert={overlayOpen}>
           <SearchPanel
+            name={query.name}
+            folio={query.folio}
+            onName={(name) => setQuery((q) => ({ ...q, name }))}
+            onFolio={(folio) => setQuery((q) => ({ ...q, folio }))}
             searching={state.search === "loading"}
             searched={state.search === "done"}
             matches={state.matches}
             preparing={state.preparing}
+            preparingCaseId={state.preparingCaseId}
             preparedCaseId={preparedCaseId}
-            onSearch={onSearch}
-            onPrepare={onPrepare}
+            portada={portada}
+            recientes={packet ? recientes.filter((r) => !sameFolio(r.folio, packet.folio)) : recientes}
+            onRecent={(r) => {
+              setQuery({ name: r.personName, folio: r.folio });
+              void search(r.personName, r.folio);
+            }}
+            onVacio={setVacio}
+            onCancelPrepare={cancelPrepare}
+            onSearch={(n, f) => void search(n, f)}
+            onPrepare={(c) => void prepare(c, { autoOpen: true })}
             onReprocess={(c) => setConfirmReprocess(c)}
-          />
-          {state.error ? <ErrorNotice error={state.error} onReload={packet ? onReload : undefined} busy={state.preparing} /> : null}
+          >
+            {state.error && state.error.code !== "STALE_REVISION" ? <ErrorNotice error={state.error} /> : null}
+          </SearchPanel>
         </div>
-        <div role="status" className="anuncio">{state.notice ?? ""}</div>
+        <div role="status" className={anuncioVisible ? "anuncio" : "anuncio sr-only"}>{anuncio ?? ""}</div>
         {packet ? (
-          <div className="rejilla">
+          <div className={state.preparing ? "rejilla ocupada" : "rejilla"} aria-busy={state.preparing} inert={state.preparing}>
             <div className="col-hoja" inert={overlayOpen}>
               <HojaViva
                 packet={packet}
                 activeKey={activeKey}
-                onSelect={(key) => dispatch({ type: "open", key })}
+                flashKey={flashKey}
+                onSelect={(key) => openField(key)}
+                onGoTo={goTo}
+                onGoApprove={goApprove}
+                descarga={<ExportButton packet={packet} onExport={onExport} />}
+                aviso={
+                  stale ? (
+                    <ErrorNotice key={staleSeq} error={{ code: "STALE_REVISION", message: "" }} onReload={reload} busy={state.preparing} focusOnMount />
+                  ) : state.aviso ? (
+                    <div className="error"><p>{state.aviso}</p></div>
+                  ) : null
+                }
               >
-                <ApprovalBar key={packet.caseId} packet={packet} onApprove={onApprove} />
-                <ExportButton packet={packet} onExport={onExport} />
+                <ApprovalBar key={packet.caseId} packet={packet} onApprove={onApprove} onBlocked={focusPend} />
               </HojaViva>
             </div>
-            <RayosX packet={packet} field={activeField} onClose={closeField} onReview={onReview} />
+            <RayosX
+              packet={packet}
+              field={activeField}
+              overlay={isMobile}
+              quiet={state.quiet}
+              onClose={closeField}
+              onReview={onReview}
+              onReprocess={reprocessCurrent}
+            />
           </div>
         ) : null}
       </main>
@@ -221,7 +267,7 @@ export default function Home() {
         onConfirm={() => {
           const c = confirmReprocess;
           setConfirmReprocess(null);
-          if (c) void runPrepare(c.caseId, c.personName, c.folio, true);
+          if (c) void prepare(c, { force: true, autoOpen: true, focus: true });
         }}
       />
     </>
