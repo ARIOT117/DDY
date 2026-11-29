@@ -5,7 +5,10 @@ export function PreparationInfo({ packet }: { packet: CasePacket }) {
   return (
     <section className="preparacion" aria-label="Preparación del expediente">
       <details>
-      <summary>Fuentes y ejecución técnica</summary>
+      {/* El modo real de SI y OCR queda visible aunque el detalle esté cerrado. */}
+      <summary>
+        Fuentes y ejecución técnica · SI <code>{si.mode}</code> · OCR <code>{ocr.mode}</code>
+      </summary>
       <p className="fino">{si.note}</p>
       <ul className="fuentes">
         {packet.sources.map((s) => (
