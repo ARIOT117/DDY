@@ -1,0 +1,51 @@
+/* Cómo funciona: columna documental con numeración en el margen + una hoja sticky que cambia de zona. */
+.como { background: var(--fondo); border-block: 1px solid var(--regla); padding-block: clamp(56px, 8vw, 112px); }
+.como-in { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 0 24px; align-items: start; }
+.como-texto { grid-column: 1 / span 6; min-width: 0; }
+.como-lado { grid-column: 8 / -1; position: sticky; top: 80px; align-self: start; }
+.como-sub { font-size: var(--t-lg); color: var(--suave); margin: 8px 0 0; }
+.pasos { list-style: none; margin: 48px 0 40px; padding: 0; border-top: 1px solid var(--grafito); }
+.pasos li { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 0 16px; padding: 28px 0 40px; border-bottom: 1px solid var(--regla); min-height: 62vh; opacity: .62; transition: opacity 200ms ease-out; }
+.pasos li[data-activo] { opacity: 1; }
+.pasos li:last-child { min-height: 52vh; }
+.romano { font: 400 clamp(3.5rem, 6vw, 5rem)/.9 var(--serif); color: var(--tinta); }
+.pasos h3 { margin: 4px 0 12px; }
+.pasos p { margin: 0; max-width: 52ch; }
+.pasos .nota-paso { margin-top: 16px; padding-left: 12px; border-left: 3px solid var(--ambar-borde); font-size: var(--t-sm); color: var(--suave); }
+.como-cta { margin-left: calc(88px + 16px); }
+.pieza { display: none; }
+
+.hoja-pasos { background: var(--campo); border: 1px solid var(--regla); box-shadow: var(--sombra-hoja); }
+.hoja-pasos > [data-zona] { padding: 18px 24px; border-bottom: 1px solid var(--regla); border-left: 3px solid transparent; opacity: .6; transition: opacity 200ms ease-out, background-color 200ms ease-out, border-color 200ms ease-out; }
+.hoja-pasos > :last-child { border-bottom: 0; }
+.hoja-pasos > [data-on] { opacity: 1; background: var(--vino-tinte); border-left-color: var(--tinta); }
+.hoja-pasos > .hp-bloquea[data-on] { background: var(--ambar-tinte); border-left-color: var(--ambar); }
+.hp-titulo { margin: 0; font: 600 var(--t-base)/1.4 var(--sans); }
+.hp-meta { margin: 2px 0 0; font-size: var(--t-sm); color: var(--suave); }
+.hp-folio { font-family: var(--mono); color: var(--grafito); }
+.hp-fila { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.hp-campo .cifra { display: block; margin-top: 2px; }
+.hp-sin { display: block; margin-top: 2px; font: var(--t-xl)/1.25 var(--serif); }
+.hp-aviso { margin: 6px 0 0; font-weight: 600; font-size: var(--t-sm); color: var(--ambar); }
+.hp-ev { margin-top: 14px; font-size: var(--t-sm); }
+.hp-fuente { margin: 0 0 4px; font-weight: 600; }
+.hp-ev blockquote { margin: 0; }
+.hp-ev code, .pieza code { display: block; border-left: 3px solid var(--regla); padding-left: 12px; font-size: var(--t-xs); line-height: 1.5; overflow-wrap: anywhere; }
+.hp-ev .nota { margin-top: 8px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pasos li, .hoja-pasos > [data-zona] { transition: none; }
+}
+
+@media (max-width: 899px) {
+  .como-in { display: block; }
+  .como-lado { display: none; }
+  .pasos { margin: 32px 0; }
+  .pasos li { grid-template-columns: 44px minmax(0, 1fr); gap: 0 12px; min-height: 0; padding: 24px 0 28px; opacity: 1; }
+  .romano { font-size: 2.5rem; }
+  .como-cta { margin-left: 0; }
+  .pieza { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; padding-left: 12px; border-left: 3px solid var(--tinta); min-width: 0; font-size: var(--t-sm); }
+  .pieza-bloquea { border-left-color: var(--ambar); }
+  .pieza .hp-fila { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .pieza .cifra { font-size: var(--t-xl); }
+}

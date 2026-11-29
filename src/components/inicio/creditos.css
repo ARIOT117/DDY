@@ -1,0 +1,47 @@
+/* Quiénes somos: créditos a todo el ancho. Cierre y pie del sitio. */
+.quienes { padding-block: clamp(64px, 9vw, 120px); }
+.quienes-in { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 0 24px; }
+.quienes-in h2 { grid-column: 1 / span 5; margin: 0; }
+.quienes-intro { grid-column: 7 / -1; margin: 6px 0 0; max-width: 56ch; }
+.creditos { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; margin-top: clamp(48px, 6vw, 80px); }
+.credito { border-top: 1px solid var(--grafito); padding-top: 20px; }
+.credito h3 { font-size: clamp(2rem, 3.6vw, 3rem); line-height: 1.05; margin: 0; }
+.rol { margin: 6px 0 0; font: var(--t-xs)/1.4 var(--mono); color: var(--suave); }
+.credito ul { list-style: none; margin: 28px 0 0; padding: 0; }
+.credito li { padding: 10px 0; border-top: 1px solid var(--regla); }
+.credito li:last-child { border-bottom: 1px solid var(--regla); }
+.quienes-nota { grid-column: 1 / -1; margin: 40px 0 0; }
+
+/* Cierre: frase y foto enmarcada, sobre papel */
+.cierre { background: var(--papel); border-block: 1px solid var(--regla); padding-block: clamp(56px, 8vw, 112px); }
+.cierre-in { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 48px 24px; align-items: center; }
+.cierre-texto { grid-column: 1 / span 5; }
+.cierre-texto h2 { font-size: clamp(2rem, 3.8vw, 3.25rem); line-height: 1.08; margin-bottom: 32px; }
+.cierre-texto .acciones { margin-top: 0; align-items: center; gap: 8px 24px; }
+.marco { grid-column: 7 / -1; position: relative; border: 1px solid var(--regla); padding: 8px; }
+.marco::before, .marco::after { content: ""; position: absolute; width: 18px; height: 18px; pointer-events: none; }
+.marco::before { top: -5px; left: -5px; border-top: 2px solid var(--grafito); border-left: 2px solid var(--grafito); }
+.marco::after { right: -5px; bottom: -5px; border-right: 2px solid var(--grafito); border-bottom: 2px solid var(--grafito); }
+.marco img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+
+/* Pie del sitio (Inicio y app) */
+.sitio-pie { padding-block: 40px 48px; }
+.sitio-pie-in { display: grid; grid-template-columns: auto 1fr; gap: 16px 48px; align-items: center; }
+.sitio-pie nav { justify-self: end; }
+.sitio-pie ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 28px; }
+.sitio-pie li a { display: inline-block; padding: 10px 0; }
+.sitio-pie .fino { grid-column: 1 / -1; margin: 8px 0 0; padding-top: 20px; border-top: 1px solid var(--regla); max-width: none; }
+
+@media (max-width: 800px) {
+  .quienes-in { display: block; }
+  .quienes-intro { margin-top: 16px; }
+  .creditos { grid-template-columns: minmax(0, 1fr); gap: 40px; margin-top: 40px; }
+  .quienes-nota { margin-top: 32px; }
+  .cierre-in { display: block; }
+  .cierre-texto { margin-bottom: 40px; }
+  .marco img { aspect-ratio: 4 / 3; }
+  .sitio-pie-in { grid-template-columns: 1fr; gap: 12px; }
+  .sitio-pie nav { justify-self: start; }
+  .sitio-pie ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+  .sitio-pie .fino { margin-top: 12px; }
+}

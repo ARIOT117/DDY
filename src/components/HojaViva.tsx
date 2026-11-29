@@ -44,7 +44,7 @@ export function HojaViva({
     <section className="hoja" aria-label="Hoja Viva">
       <div className="folio">
         <span>{packet.folio}</span>
-        <span>{packet.status === "approved" ? "REVISIÓN APROBADA" : "BORRADOR DE REVISIÓN"}</span>
+        <span>{packet.status === "approved" ? "Revisión aprobada" : "Borrador de revisión"}</span>
       </div>
       <Title name={titleForStatus(packet.templateName, packet.status)} />
       <p className="titular">

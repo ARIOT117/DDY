@@ -2,7 +2,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { CaseSummary } from "@/types/contracts";
 import { caseUrl, formatElapsed, validateSearch, type Reciente } from "./logic";
-import { PortadaMedio } from "./PortadaMedio";
 
 type Props = {
   name: string;
@@ -200,7 +199,6 @@ export function SearchPanel({ name, folio, onName, onFolio, searching, searched,
         {children}
         <p className="consulta-pie">Datos sintéticos de demostración · fuentes simuladas</p>
       </section>
-      <PortadaMedio />
     </div>
   );
 }

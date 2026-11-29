@@ -163,9 +163,9 @@ export function caseUrl(name: string, folio: string, fieldKey?: string | null, l
   return `/?${parts.join("&")}${fieldKey ? `#campo=${encodeURIComponent(fieldKey)}` : ""}`;
 }
 
-/** URL sin expediente. */
-export function homeUrl(liso = false): string {
-  return liso ? "/?fondo=liso" : "/";
+/** URL sin expediente: el Inicio («/») o, con `base`, el buscador («/buscar»). */
+export function homeUrl(liso = false, base = "/"): string {
+  return liso ? `${base}?fondo=liso` : base;
 }
 
 export function validateReviewer(v: string): string | undefined {
