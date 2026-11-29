@@ -17,11 +17,12 @@ import { blockerTargets, discardAction, homeUrl, readCaseUrl, sameFolio, type Mu
 import { MOBILE_QUERY } from "./media";
 
 export const isLiso = () => new URLSearchParams(window.location.search).get("fondo") === "liso";
-const clearUrl = () => window.history.replaceState(null, "", homeUrl(isLiso()));
 const toError = (e: unknown) => (e instanceof ApiClientError ? e : new ApiClientError("INTERNAL", 0, messageFor(e)));
 
 type OpenOpts = { keepScroll: true; quiet?: boolean };
 type Opts = {
+  /** Ruta sin expediente a la que se vuelve al limpiar la URL: «/» o «/buscar». */
+  base: string;
   /** Abrir Rayos X sin acción del usuario (arranque desde URL, primer bloqueo). */
   onOpen: (key: string, o: OpenOpts) => void;
   /** La revisión quedó obsoleta: el aviso con foco vive en la hoja. */
@@ -52,6 +53,7 @@ export function useExpediente(opts: Opts) {
     stateRef.current = state;
     optsRef.current = opts;
   });
+  const clearUrl = () => window.history.replaceState(null, "", homeUrl(isLiso(), optsRef.current.base));
 
   // Al desmontar: temporizador y petición en vuelo. (bootRef se reinicia para el doble montaje de desarrollo.)
   useEffect(() => () => {
@@ -256,5 +258,5 @@ export function useExpediente(opts: Opts) {
     }
   };
 
-  return { state, open, close, query, setQuery, flashKey, staleSeq, onSearch, prepare, cancelPrepare, reload, onReview, onApprove, onExport };
+  return { state, open, close, query, setQuery, flashKey, staleSeq, onSearch, prepare, cancelPrepare, reload, openFromUrl, onReview, onApprove, onExport };
 }

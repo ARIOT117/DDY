@@ -10,7 +10,7 @@ export default function NotFound() {
         <h1>No existe esta página</h1>
         <p className="fino">La dirección que abriste no corresponde a ninguna pantalla de TRAZA.</p>
         <p>
-          <a className="enlace" href="/">Volver a buscar expediente</a>
+          <a className="enlace" href="/buscar">Volver a buscar expediente</a>
         </p>
       </main>
     </>

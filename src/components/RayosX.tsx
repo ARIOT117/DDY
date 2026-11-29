@@ -112,7 +112,7 @@ export function RayosX({ packet, field, overlay, quiet, onClose, onReview, onRep
   const body: ReactNode = (
     <>
       <div className="rayosx-top">
-        <span className="meta">EVIDENCIA DEL CAMPO</span>
+        <span className="meta">Evidencia del campo</span>
         <button type="button" className="cerrar" onClick={onClose}>Cerrar ×</button>
       </div>
       <h2 id="rx-titulo" ref={heading} tabIndex={-1}>Rayos X<span className="sr-only">: {field.label}</span></h2>
