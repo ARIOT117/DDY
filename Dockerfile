@@ -21,6 +21,7 @@ COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/.next ./.next
 COPY --from=build /app/fixtures ./fixtures
+COPY --from=build /app/public ./public
 # Estado de revisiones: montar aquí un volumen persistente (Railway monta volúmenes como root,
 # por eso la imagen corre como root).
 RUN mkdir -p /app/.traza-state
